@@ -15,4 +15,9 @@ export const unused: Record<string, string> = {
   getSession: 'The Sessions view reads one session from the roster, which carries every field.',
   getHealth: 'The API server’s liveness probe for a load balancer; the UI learns reachability from /auth/session.',
   llmComplete: 'One-shot LLM completion for external agents (adr/agent-processes.md P2); the UI drives turns through conversations, never raw completions.',
+  listGeneratedTools: 'Temporary: the Builder Tools "Generated (Wasm)" group is being added (adr/wasm-agent-tools.md P3).',
+  getGeneratedTool: 'Temporary: the Builder Tools "Generated (Wasm)" detail view is being added (adr/wasm-agent-tools.md P3).',
+  getGeneratedToolSource: 'Temporary: the Builder Tools source viewer is being added (adr/wasm-agent-tools.md P3).',
+  runGeneratedTool: 'Temporary: the Builder Tools "Run test" button is being added (adr/wasm-agent-tools.md P3).',
+  revokeGeneratedTool: 'Temporary: the Builder Tools revoke action is being added (adr/wasm-agent-tools.md P3).',
 };
