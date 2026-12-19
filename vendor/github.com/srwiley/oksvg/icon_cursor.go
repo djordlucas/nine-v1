@@ -1,6 +1,5 @@
 // Copyright 2017 The oksvg Authors. All rights reserved.
 // created: 2/12/2017 by S.R.Wiley
-//
 
 package oksvg
 
@@ -23,7 +22,33 @@ type (
 		style                  PathStyle
 		attr                   []xml.Attr // Stored for some tags
 		text                   string     // Text accumulates here
+		textPath               *textPath  // Set by a <textPath> ancestor
+		textArea               *textArea  // Set by a <textArea> ancestor
 		inGrad, inDefs, inText bool
+		// savedViewBox holds the ViewBox a nested <svg> element replaced,
+		// restored when the element's state is popped, so the parent's
+		// viewport is in effect again after </svg>. Only the svg draw
+		// function sets it.
+		savedViewBox    struct{ X, Y, W, H float64 }
+		hasSavedViewBox bool
+	}
+
+	// textArea holds the layout box of a <textArea> element. A width or height
+	// that is auto leaves the corresponding flag clear.
+	textArea struct {
+		x, y, width, height float64
+		hasWidth, hasHeight bool
+		align               string
+		// lineHeight is a multiple of the font-size; 1.2 is the default.
+		lineHeight float64
+	}
+
+	// textPath holds the geometry and layout attributes of a <textPath> element.
+	// spacing is accepted but has no effect: auto is treated as exact.
+	textPath struct {
+		d, href, side, method, lengthAdjust string
+		startOffset, textLength             float64
+		percent, hasTextLength              bool
 	}
 
 	// definition is used to store XML-tags of SVG source definitions data.
@@ -32,14 +57,42 @@ type (
 		Attrs   []xml.Attr
 	}
 
+	// glyphPlacement is one glyph drawn by text layout: the font and glyph it
+	// came from and the matrix that places its outline.
+	glyphPlacement struct {
+		fontIndex int
+		name      string
+		m         rasterx.Matrix2D
+	}
+
 	// IconCursor is used while parsing SVG files.
 	IconCursor struct {
 		PathCursor
-		icon       *SvgIcon
-		states     []state
-		grad       *rasterx.Gradient
-		fonts      []Ttx
-		currentDef []definition
+		icon   *SvgIcon
+		states []state
+		grad   *rasterx.Gradient
+		fonts  []Ttx
+		// tinyFont tracks the <tiny-font> being parsed, if any.
+		tinyFont *tinyFontBuilder
+		// usedRunes records the runes each font rendered, keyed by font index,
+		// so TinyFontSVG can emit only the glyphs an SVG used.
+		usedRunes    map[int]map[rune]bool
+		textX, textY float64 // current text pen position
+		currentDef   []definition
+		// activeUses is the set of href ids whose <use> expansion is in progress.
+		activeUses map[string]bool
+		// useExpansions counts <use> expansions in this parse, so a
+		// non-cyclic expansion bomb hits a bound instead of exhausting
+		// memory or time.
+		useExpansions int
+		// rootSvgSeen marks that the document's root <svg> element has been
+		// processed, so a later <svg> element is a nested viewport rather
+		// than another root.
+		rootSvgSeen bool
+		// recordGlyphs makes text layout record each glyph placement in
+		// glyphs instead of merging the glyph outlines into one path.
+		recordGlyphs bool
+		glyphs       []glyphPlacement
 	}
 )
 
@@ -106,6 +159,9 @@ func (c *IconCursor) PushState(name string, attrs []xml.Attr) error {
 	state := c.states[len(c.states)-1]
 	state.text = "" // Text does not pass though to the new item
 	state.name = name
+	// A saved ViewBox belongs to the element that replaced it, so it must
+	// not be inherited by its children.
+	state.hasSavedViewBox = false
 	for _, pair := range pairs {
 		kv := strings.Split(pair, ":")
 		if len(kv) >= 2 {
@@ -121,6 +177,15 @@ func (c *IconCursor) PushState(name string, attrs []xml.Attr) error {
 	c.adaptClasses(&(state.style), className)
 	c.states = append(c.states, state) // Push style onto stack
 	return nil
+}
+
+// popState pops the top state, restoring the ViewBox a nested <svg> element
+// saved in it, so the parent's viewport is in effect again after </svg>.
+func (c *IconCursor) popState() {
+	if st := c.states[len(c.states)-1]; st.hasSavedViewBox {
+		c.icon.ViewBox = st.savedViewBox
+	}
+	c.states = c.states[:len(c.states)-1]
 }
 
 func (c *IconCursor) readTransformAttr(m1 rasterx.Matrix2D, k string) (rasterx.Matrix2D, error) {
@@ -197,11 +262,18 @@ func (c *IconCursor) parseTransform(v string) (rasterx.Matrix2D, error) {
 		if len(d) != 2 || len(d[1]) < 1 {
 			return m1, errParamMismatch // badly formed transformation
 		}
-		err := c.GetPoints(d[1])
+		name := strings.ToLower(strings.TrimSpace(d[0]))
+		args := d[1]
+		if name == "translate" {
+			// A translate percentage takes the viewport width for x and its
+			// height for y; the other functions take numbers only.
+			args = resolvePercentList(args, c.icon.ViewBox.W, c.icon.ViewBox.H)
+		}
+		err := c.GetPoints(args)
 		if err != nil {
 			return m1, err
 		}
-		m1, err = c.readTransformAttr(m1, strings.ToLower(strings.TrimSpace(d[0])))
+		m1, err = c.readTransformAttr(m1, name)
 		if err != nil {
 			return m1, err
 		}
@@ -217,9 +289,18 @@ func (c *IconCursor) readStyleAttr(curStyle *PathStyle, k, v string) error {
 			curStyle.fillerColor = gradient
 			break
 		}
-		var err error
-		curStyle.fillerColor, err = ParseSVGColor(v)
-		return err
+		col, err := ParseSVGColor(v)
+		if err != nil {
+			return err
+		}
+		curStyle.fillerColor = col
+	case "fill-rule":
+		switch v {
+		case "nonzero":
+			curStyle.UseNonZeroWinding = true
+		case "evenodd":
+			curStyle.UseNonZeroWinding = false
+		}
 	case "stroke":
 		gradient, ok := c.ReadGradURL(v, curStyle.linerColor)
 		if ok {
@@ -294,20 +375,24 @@ func (c *IconCursor) readStyleAttr(curStyle *PathStyle, k, v string) error {
 		}
 		curStyle.MiterLimit = mLimit
 	case "stroke-width":
-		width, err := parseFloat(v, 64)
+		// A percentage is a fraction of the viewport diagonal, not of either
+		// of its sides.
+		width, err := resolveDiagonalLength(v, c.icon.ViewBox.W, c.icon.ViewBox.H)
 		if err != nil {
 			return err
 		}
 		curStyle.LineWidth = width
 	case "stroke-dashoffset":
-		dashOffset, err := parseFloat(v, 64)
+		// A percentage takes the viewport diagonal, as stroke-width does.
+		dashOffset, err := resolveDiagonalLength(v, c.icon.ViewBox.W, c.icon.ViewBox.H)
 		if err != nil {
 			return err
 		}
 		curStyle.DashOffset = dashOffset
 	case "stroke-dasharray":
 		if v != "none" {
-			dList, err := ReadFloatList(v)
+			// Every entry of the pattern takes the same diagonal reference.
+			dList, err := resolveDiagonalList(v, c.icon.ViewBox.W, c.icon.ViewBox.H)
 			if err != nil {
 				return err
 			}
@@ -315,7 +400,9 @@ func (c *IconCursor) readStyleAttr(curStyle *PathStyle, k, v string) error {
 			break
 		}
 	case "opacity", "stroke-opacity", "fill-opacity":
-		op, err := parseFloat(v, 64)
+		// A percentage is a fraction of full opacity, so it resolves the same
+		// way on any viewport.
+		op, err := resolveOpacity(v)
 		if err != nil {
 			return err
 		}
@@ -325,23 +412,39 @@ func (c *IconCursor) readStyleAttr(curStyle *PathStyle, k, v string) error {
 		if k != "fill-opacity" {
 			curStyle.LineOpacity *= op
 		}
+	case "font-name":
+		curStyle.fontIndex = 0
+		for i, f := range c.fonts {
+			if f.Name == v {
+				curStyle.fontIndex = i
+				break
+			}
+		}
+	case "color":
+		col, err := ParseSVGColor(v)
+		if err != nil {
+			return err
+		}
+		if col != nil {
+			curStyle.currentColor = col
+		}
 	case "transform":
 		m, err := c.parseTransform(v)
 		if err != nil {
 			return err
 		}
 		curStyle.mAdder.M = m
-		//case "font-family":
-		//curStyle.FontFamily = v
-		//case "font-kerning":
-		//curStyle.FontKerning = true
-		// if v == "false" || v == "no" || v == "0" {
-		// 	curStyle.FontKerning = false
-		// }
-		//case "font-size":
-		//curStyle.FontSize = v
 	}
 	return nil
+}
+
+// parseStopColor parses a stop-color value, resolving currentColor to the
+// inherited color property.
+func (c *IconCursor) parseStopColor(v string) (color.Color, error) {
+	if strings.EqualFold(strings.TrimSpace(v), "currentColor") {
+		return c.states[len(c.states)-1].style.currentColor, nil
+	}
+	return ParseSVGColor(v)
 }
 
 func (c *IconCursor) readStartElement(se xml.StartElement) (err error) {
@@ -413,4 +516,53 @@ func (c *IconCursor) returnError(errMsg string) bool {
 	}
 
 	return false
+}
+
+func (cursor *IconCursor) readToken(t xml.Token) error {
+	var err error
+	state := cursor.states[len(cursor.states)-1]
+	// Inspect the type of the XML token
+	switch se := t.(type) {
+	case xml.StartElement:
+		// Reads all recognized style attributes from the start element
+		// and places it on top of the styleStack
+		err = cursor.PushState(se.Name.Local, se.Attr)
+		if err != nil {
+			return err
+		}
+		return cursor.readStartElement(se)
+	case xml.EndElement:
+		switch se.Name.Local {
+		case "g":
+			if state.inDefs {
+				cursor.currentDef = append(cursor.currentDef, definition{
+					Tag: "endg",
+				})
+			}
+		case "title":
+			cursor.icon.Titles = append(cursor.icon.Titles, state.text)
+		case "desc":
+			cursor.icon.Descriptions = append(cursor.icon.Descriptions, state.text)
+		case "style":
+			cursor.icon.classes, err = parseClasses(state.text)
+			if err != nil {
+				return err
+			}
+		case "text", "tspan", "textPath", "textArea":
+			err = cursor.writeText(&cursor.states[len(cursor.states)-1])
+			if err != nil {
+				return err
+			}
+		case "defs":
+			if len(cursor.currentDef) > 0 {
+				cursor.icon.Defs[cursor.currentDef[0].ID] = cursor.currentDef
+				cursor.currentDef = make([]definition, 0)
+			}
+		}
+		// pop state
+		cursor.popState()
+	case xml.CharData:
+		cursor.states[len(cursor.states)-1].text += string(se)
+	}
+	return nil
 }

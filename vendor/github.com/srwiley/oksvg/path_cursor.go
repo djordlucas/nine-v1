@@ -1,7 +1,5 @@
 // Copyright 2017 The oksvg Authors. All rights reserved.
 // created: 2/12/2017 by S.R.Wiley
-//
-// utils.go implements translation of an SVG2.0 path into a rasterx Path.
 
 package oksvg
 
@@ -93,17 +91,20 @@ func (c *PathCursor) ReadFloat(numStr string) error {
 // GetPoints reads a set of floating point values from the SVG format number string,
 // and add them to the cursor's points slice.
 func (c *PathCursor) GetPoints(dataPoints string) error {
+	if strings.ContainsRune(dataPoints, '%') {
+		return errors.New("percentage not allowed in a number list")
+	}
 	lastIndex := -1
 	c.points = c.points[0:0]
 	lr := ' '
 	for i, r := range dataPoints {
-		if !unicode.IsNumber(r) && r != '.' && !(r == '-' && lr == 'e') && r != 'e' {
+		if !unicode.IsNumber(r) && r != '.' && !((r == '-' || r == '+') && (lr == 'e' || lr == 'E')) && r != 'e' && r != 'E' {
 			if lastIndex != -1 {
 				if err := c.ReadFloat(dataPoints[lastIndex:i]); err != nil {
 					return err
 				}
 			}
-			if r == '-' {
+			if r == '-' || r == '+' {
 				lastIndex = i
 			} else {
 				lastIndex = -1
@@ -148,7 +149,7 @@ func (c *PathCursor) CompilePath(svgPath string) error {
 	c.init()
 	lastIndex := -1
 	for i, v := range svgPath {
-		if unicode.IsLetter(v) && v != 'e' {
+		if unicode.IsLetter(v) && v != 'e' && v != 'E' {
 			if lastIndex != -1 {
 				if err := c.addSeg(svgPath[lastIndex:i]); err != nil {
 					return err
