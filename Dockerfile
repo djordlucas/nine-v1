@@ -2,7 +2,7 @@
 # so a digest is the only way a rebuild of an old commit produces the image that
 # commit was tested against. Dependabot's docker ecosystem bumps these (see
 # .github/dependabot.yml); the tag beside each digest is what it reads.
-FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS go-build
+FROM golang:1.27.5-alpine@sha256:bb0124fdd77229d64a02467c0767f5b4f5909e3a16698c50044e5c9c972eddc5 AS go-build
 
 WORKDIR /nine-src
 COPY . .

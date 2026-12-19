@@ -9,4 +9,4 @@
 //	  go -C wasmrunner build -o dist/nine-wasm-runner .
 module nine/wasmrunner
 
-go 1.27.4
+go 1.27.5
