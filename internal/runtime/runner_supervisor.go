@@ -52,15 +52,13 @@ func newRunnerSupervisor() *runnerSupervisor {
 	return &runnerSupervisor{runners: make(map[string]*supervisedRunner)}
 }
 
-// acquire returns the live runner handle for key, spawning (and supervising) a
-// runner child on first use. Re-acquiring while the runner lives returns the
-// same handle — the runner process is per agent, not per call.
+// acquire spawns (and supervises) one runner child for key and returns its
+// handle. Every acquire is a fresh runner process: the agent module serves one
+// task per process, so reuse across calls is not possible — the per-agent
+// topology is that each agent's runner is its own supervised child, and
+// release must be called when the caller is done with the handle.
 func (s *runnerSupervisor) acquire(key string, spawn runnerSpawnFn) (*runnerHandle, error) {
 	s.mu.Lock()
-	if r, ok := s.runners[key]; ok && !r.stopping {
-		s.mu.Unlock()
-		return r.handle, nil
-	}
 	r := &supervisedRunner{key: key, spawn: spawn, handle: &runnerHandle{exitCh: make(chan error, 16)}}
 	s.mu.Unlock()
 
@@ -104,22 +102,6 @@ func (s *runnerSupervisor) count() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.runners)
-}
-
-// stopAll releases every runner (daemon shutdown).
-func (s *runnerSupervisor) stopAll() {
-	s.mu.Lock()
-	rs := s.runners
-	s.runners = make(map[string]*supervisedRunner)
-	for _, r := range rs {
-		r.stopping = true
-	}
-	s.mu.Unlock()
-	for _, r := range rs {
-		if r.stop != nil {
-			r.stop()
-		}
-	}
 }
 
 // watch is the per-child supervision loop: it waits on the current child's
