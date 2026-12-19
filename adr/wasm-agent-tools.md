@@ -156,24 +156,37 @@ Flow:
 5. **Revoke** — a grant change revokes affected handles; in-flight calls fail
    closed (the runner drains and rejects, never completes, them).
 
-## 6. UI surface for tools and grants
+## 6. UI surface for tools and grants — plan
 
-Extend the existing web UI (`adr/web-ui.md`) rather than adding pages:
+Extend the existing web UI (`docs/web-ui.md`); the UI reaches Nine only through
+the REST API, so every screen below is an API endpoint first. Style rules
+follow the UI's own conventions (tags for state, red only for failure/needs-you,
+dashed boxes for empty).
 
-- **Builder › Tools** gains a *generated* section: every module in the `tools`
-  namespace, listed by hash with its source, the grants it has been run under,
-  and its run history (from the journal provenance, `tool:<hash>#run`). Pick one
-  to inspect, run a test invocation against a sandbox grant set, or revoke it
-  (revocation = a tombstone row; the hash stays for audit).
-- **Inbox** already surfaces `capability_request` rows for approve/decline —
-  that is the grant-decision surface; approvals take effect on the running
-  daemon (§5), and the UI shows the resulting `capability_grants` rows with
-  their subjects and scopes, revocable from there.
-- **Journal** filters by the `tool:<hash>#run` provenance kind for the audit
-  trail of every wasm tool execution.
+| Surface | Shows | Actions |
+|---|---|---|
+| **Tools → "Generated (Wasm)" group** (new group beside built-ins/plugins/skills) | every module in `tools:`/`toolsrc:`: name, hash (short), author session, created, size, run count, last run, the grants it has run under | — |
+| **Tool detail** (opens from the list) | source viewer (read-only, from `toolsrc:<hash>`), module meta (format wasip1/wasip2, size, hash), run history (journal events with provenance `tool:<hash>#run`), grants used | **Run test** (JSON input form → sandboxed grant set, result shown inline), **Copy source** (into a new draft), **Revoke** (tombstone; hash kept for audit) |
+| **Inbox** (existing) | capability requests to approve/deny (existing) **plus** a "capabilities in force" list: every `capability_grants` row — subject, kind, scope | approve / deny a request; **revoke** a grant row (takes effect on the running daemon, §5) |
+| **Journal** (existing) | new event kind `tool_run`, filterable, payload = hash + caller + grants + duration | open event → jumps to the tool detail |
+| **Conversation turn inspect** (existing) | a `wasm_run` call renders like any tool call (args = hash + input, output), with a link to the tool detail | — |
 
-The API surface is the existing REST API under the same paths the UI calls, so
-CLI/automation gets the same management operations.
+API endpoints (all under the existing `/api/v1`, same auth as the UI):
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/tools/generated` | list generated tools with meta + run counts |
+| GET | `/tools/generated/{hash}` | module meta + grants used |
+| GET | `/tools/generated/{hash}/source` | source from `toolsrc:{hash}` |
+| POST | `/tools/generated/{hash}/run` | test invocation under a sandbox grant set |
+| POST | `/tools/generated/{hash}/revoke` | tombstone |
+| GET | `/grants` | active capability grants |
+| POST | `/grants/{id}/revoke` | revoke a grant, live |
+| GET | `/events?kind=tool_run` | journal filter for tool runs |
+
+Capability requests keep their existing endpoints; the Inbox just gains the
+grants list. Mobile: the generated-tools list opens full-screen per the UI's
+phone rules.
 
 ## 7. Phasing
 
