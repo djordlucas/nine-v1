@@ -53,7 +53,7 @@ var wasmRunToolDef = llm.ToolDef{
 	Name:        "wasm_run",
 	DisplayName: "Wasm Run",
 	Description: "Generate and run your own tool as a Wasm module: pass Go source to compile it via the toolchain, push it to the shared tools store, and run it sandboxed in the wasm-runner — or pass the hash of a stored tool to run it. Tool→tool calls go through the dispatcher with your grants. Every run is journaled. Granted only to roles that list wasm_run.",
-	InputSchema: json.RawMessage(`{"type":"object","properties":{"source":{"type":"string","description":"Go source of the tool (package main). Compiled, hashed, stored, then run."},{"hash":{"type":"string","description":"sha256 hex of an already-stored tool to run."},{"input":{"type":"string","description":"JSON string passed to the tool as its run input."}},{"timeout_seconds":{"type":"integer","description":"Wall-clock cap for compile+run (default 60)."}}}`),
+	InputSchema: json.RawMessage(`{"type":"object","properties":{"source":{"type":"string","description":"Go source of the tool (package main). Compiled, hashed, stored, then run."},"hash":{"type":"string","description":"sha256 hex of an already-stored tool to run."},"input":{"type":"string","description":"JSON string passed to the tool as its run input."},"timeout_seconds":{"type":"integer","description":"Wall-clock cap for compile+run (default 60)."}}}`),
 }
 
 // shortHash renders a hash for logs/messages without panicking on short input.
