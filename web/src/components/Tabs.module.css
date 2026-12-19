@@ -48,6 +48,10 @@
     display: flex;
     overflow-x: auto;
     scrollbar-width: none;
+    /* The parent grid's column is min-content by default, which lets the
+       strip's full tab row force the page wider than the phone. */
+    min-width: 0;
+    max-width: 100%;
   }
 
   .view {

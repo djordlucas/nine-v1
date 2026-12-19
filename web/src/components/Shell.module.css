@@ -207,6 +207,24 @@
     padding: var(--space-4) 0 var(--space-2);
   }
 
+  /* The phone header is title + live/theme controls; the page's own extras
+     (the Agents counts) have no room there and pushed the controls off the
+     right edge, so they stay desktop-only. The title truncates instead. */
+  .header h1 {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .headerSlot {
+    display: none;
+  }
+
+  .headerFoot {
+    flex: none;
+  }
+
   .content {
     padding: var(--space-2) 0 var(--space-5);
   }
