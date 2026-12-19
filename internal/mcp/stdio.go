@@ -21,8 +21,10 @@ import (
 // Reads are serialized under a mutex for that reason.
 
 // scannerMaxBytes bounds a single JSON-RPC line. MCP responses carry tool
-// output inline, which can be large.
-const scannerMaxBytes = 4 * 1024 * 1024
+// output inline, which can be large — the go-toolset's compile_go returns a
+// base64 Wasm module, and modules are capped at 10 MB (memory.ToolModuleMaxBytes),
+// i.e. ~13.4 MB base64 plus the JSON envelope, so 4 MB was not enough.
+const scannerMaxBytes = 16 * 1024 * 1024
 
 // stdioStopGrace is how long an MCP server gets to exit on its own after stdin
 // closes, before it is killed.

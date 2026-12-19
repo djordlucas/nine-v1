@@ -18,6 +18,9 @@ package wasmhost
 static wasi_config_t* make_wasi(const char* stdin_path, const char* stdout_path, const char** argv, int argc) {
 	wasi_config_t* wasi = wasi_config_new();
 	wasi_config_set_argv(wasi, argc, argv);
+	// Inherit the runner's environment so tool input (NINE_TOOL_INPUT) and
+	// agent identity reach the module (adr/wasm-agent-tools.md §3).
+	wasi_config_inherit_env(wasi);
 	bool ok_in = wasi_config_set_stdin_file(wasi, stdin_path);
 	bool ok_out = wasi_config_set_stdout_file(wasi, stdout_path);
 	wasi_config_inherit_stderr(wasi);

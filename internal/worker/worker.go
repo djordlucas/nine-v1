@@ -22,9 +22,15 @@ import (
 
 // Run executes a single worker task over cl and reports the result back. cl
 // may be a socket client (process children) or an IO client bridged to the
-// daemon socket by the wasm-runner (wasm modules).
-func Run(cl *protocol.Client, agentID, role, parentID string) error {
-	if err := cl.RegisterAgentWorker(agentID, role, parentID, os.Getpid()); err != nil {
+// daemon socket by the wasm-runner (wasm modules). pid is the worker's process
+// id as registered on the daemon; 0 means "ask the OS" — under wasip2
+// os.Getpid() is 0 (WASI exposes no pid), so the wasm-runner passes its own
+// pid through the module's argv.
+func Run(cl *protocol.Client, agentID, role, parentID string, pid int) error {
+	if pid == 0 {
+		pid = os.Getpid()
+	}
+	if err := cl.RegisterAgentWorker(agentID, role, parentID, pid); err != nil {
 		return fmt.Errorf("register: %w", err)
 	}
 	task, err := cl.Recv()

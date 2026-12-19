@@ -57,6 +57,13 @@ func main() {
 			moduleArgs = append(moduleArgs, kv[0], kv[1])
 		}
 	}
+	// Under wasip2 the module's os.Getpid() is 0 (WASI exposes no pid), so in
+	// agent mode the runner forwards its own — the daemon requires a pid on
+	// register. Tool modules get no --pid: they are model-written and may not
+	// parse it.
+	if !*tool {
+		moduleArgs = append(moduleArgs, "--pid", fmt.Sprintf("%d", os.Getpid()))
+	}
 	var err error
 	switch {
 	case *oneshot:

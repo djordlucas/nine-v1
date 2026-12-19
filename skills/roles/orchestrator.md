@@ -10,7 +10,8 @@ role:
           skill_list, skill_read, doc_read, doc_search,
           queued_messages_get, queued_message_mark_consumed,
           queued_messages_mark_all_consumed, queued_messages_count,
-          queued_messages_unconsumed_count, notify_user]
+          queued_messages_unconsumed_count, notify_user,
+          wasm_run]
   delegates: true
   spawns_goals: true
   persists: true
