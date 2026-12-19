@@ -67,14 +67,18 @@ func TestRunnerSupervisorKillOneLeavesOthersServing(t *testing.T) {
 	if s.count() != 2 {
 		t.Fatalf("expected 2 supervised runners, got %d", s.count())
 	}
-	// Re-acquiring a live runner returns the same handle — one runner per agent.
+	// Every acquire spawns a fresh supervised runner — the agent module serves
+	// one task per process, so handles are not shared across calls.
 	ha2, err := s.acquire("agent-a", spawns.forKey("agent-a"))
-	if err != nil || ha2 != ha {
-		t.Fatalf("re-acquire should return the live handle: %v %v", ha2, err)
+	if err != nil || ha2 == ha {
+		t.Fatalf("re-acquire should spawn a fresh runner: %v %v", ha2, err)
+	}
+	if got := spawns.spawns("agent-a"); got != 2 {
+		t.Fatalf("expected 2 spawns, got %d", got)
 	}
 
-	// Kill agent-a's runner: the supervisor must respawn it and must not touch
-	// agent-b's.
+	// Kill agent-a's current runner: the supervisor must respawn it and must
+	// not touch agent-b's.
 	s.mu.Lock()
 	ra := s.runners["agent-a"]
 	s.mu.Unlock()
@@ -82,12 +86,12 @@ func TestRunnerSupervisorKillOneLeavesOthersServing(t *testing.T) {
 
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if spawns.spawns("agent-a") >= 2 && s.alive("agent-a") && s.alive("agent-b") {
+		if spawns.spawns("agent-a") >= 3 && s.alive("agent-a") && s.alive("agent-b") {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if got := spawns.spawns("agent-a"); got < 2 {
+	if got := spawns.spawns("agent-a"); got < 3 {
 		t.Fatalf("agent-a's runner was not respawned (spawns=%d)", got)
 	}
 	if !s.alive("agent-b") {
@@ -96,9 +100,9 @@ func TestRunnerSupervisorKillOneLeavesOthersServing(t *testing.T) {
 	if got := spawns.spawns("agent-b"); got != 1 {
 		t.Fatalf("agent-b's runner should be untouched, spawns=%d", got)
 	}
-	// The exit event reached the driving handle.
+	// The exit event reached the driving handle of the killed (current) runner.
 	select {
-	case <-ha.exitCh:
+	case <-ha2.exitCh:
 	case <-time.After(time.Second):
 		t.Fatal("handle did not observe the runner exit")
 	}
