@@ -180,6 +180,7 @@ func TestEveryClientMsgTypeDecodes(t *testing.T) {
 		protocol.TypeToolCall:         {ToolName: "echo"},
 		protocol.TypeToolDelete:       {ToolName: "echo"},
 		protocol.TypeToolVersions:     {ToolName: "echo"},
+		protocol.TypeWasmTools:        {Text: `{"op":"list","hash":"","input":""}`},
 		protocol.TypeToolRestore:      {ToolName: "echo", Text: "2"},
 		protocol.TypeWorkflowStop:     {Text: "wf-1"},
 		protocol.TypeWorkflowFail:     {Text: "wf-1"},
