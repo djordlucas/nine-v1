@@ -69,6 +69,7 @@ const (
 	TypeListWorkflows     MsgType = "list_workflows"
 	TypeListNotifications MsgType = "list_notifications"
 	TypeListTools         MsgType = "list_tools"
+	TypeWasmTools         MsgType = "wasm_tools"
 	TypeListSkills        MsgType = "list_skills"
 	TypeSkillGet          MsgType = "skill_get"
 	TypeSkillCreate       MsgType = "skill_create"
@@ -259,6 +260,7 @@ var ClientMsgTypes = []MsgType{
 	TypeListWorkflows,
 	TypeListNotifications,
 	TypeListTools,
+	TypeWasmTools,
 	TypeListSkills,
 	TypeSkillGet,
 	TypeSkillCreate,
@@ -1405,6 +1407,13 @@ func NewJournalFollowMsg(after int64, tail int) Msg {
 // --- Daemon → client response constructors ---
 
 // NewErrorMsg builds a generic error response.
+// NewWasmToolsMsg builds a wasm_tools request: op is "list", "get", "source",
+// "run" or "revoke"; hash/input carry the arguments (adr/wasm-agent-tools.md §6).
+func NewWasmToolsMsg(op, hash, input string) Msg {
+	b, _ := json.Marshal(map[string]string{"op": op, "hash": hash, "input": input})
+	return Msg{Type: TypeWasmTools, Text: string(b)}
+}
+
 func NewErrorMsg(text string) Msg {
 	return Msg{Type: TypeError, Text: text}
 }

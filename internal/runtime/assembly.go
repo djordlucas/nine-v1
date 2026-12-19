@@ -409,6 +409,7 @@ func Assemble(c AssemblyConfig) *Assembly {
 	daemon.SetMaxRunning(c.MaxRunning)
 	daemon.ConfigureWorkspace(c.WorkspaceRoot)
 	daemon.ConfigureDatabase(c.Database)
+	daemon.ConfigureWasmTools(c.WorkerMaxMemoryMB) // operator tool test-runs, adr/wasm-agent-tools.md §6
 
 	// The process runner (adr/process-sessions.md): every process — goal
 	// sessions, standing agents, self-reflection, standing tools — runs through
