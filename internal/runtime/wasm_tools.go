@@ -1,0 +1,203 @@
+package runtime
+
+import (
+	"bufio"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"nine/internal/agent"
+	"nine/internal/memory"
+)
+
+// Agent-generated Wasm tools (adr/wasm-agent-tools.md): the wasm_run front's
+// runtime half — push/pull in the store, run in a per-call wasm-runner child,
+// tool→tool calls bridged back to the dispatcher with the caller's grants,
+// every run journaled as tool_run with provenance.
+
+// wasmRunDeps builds the wasm_run seams (adr/wasm-agent-tools.md P0): compile
+// via the go-toolset MCP plugin, push/pull in tools:/toolsrc:, run in the
+// runner. journal appends the tool_run provenance event.
+func wasmRunDeps(store *memory.Store, compile agent.GoCompileFn, maxMemoryMB int64, journal func(agentID, typ string, payload any)) agent.WasmRunDeps {
+	return agent.WasmRunDeps{
+		Compile: compile,
+		Push: func(ctx context.Context, author, source string, module []byte, format string) (string, error) {
+			return store.ToolPush(author, source, module, format)
+		},
+		Pull: func(ctx context.Context, hash string) ([]byte, string, error) {
+			module, err := store.ToolPull(hash)
+			if err != nil {
+				return nil, "", err
+			}
+			meta, _, err := store.ToolMetaGet(hash)
+			if err != nil {
+				return nil, "", err
+			}
+			return module, meta.Format, nil
+		},
+		Run: func(ctx context.Context, run agent.WasmToolRun) (string, error) {
+			out, err := runWasmTool(ctx, store, run, maxMemoryMB)
+			if journal != nil {
+				journal(run.Caller, "tool_run", map[string]any{
+					"provenance": "tool:" + run.Hash + "#run",
+					"hash":       run.Hash,
+					"caller":     run.Caller,
+					"grants":     run.Allowed,
+					"ok":         err == nil,
+					"error":      fmt.Sprint(err),
+				})
+			}
+			if err == nil {
+				store.ToolRecordRun(run.Hash)
+			}
+			return out, err
+		},
+	}
+}
+
+// toolCallReq is one NDJSON line a tool module sends on the bridged socket:
+// a tool→tool call. Anything else the module prints is its output.
+type toolCallReq struct {
+	ID   int               `json:"id"`
+	Call agent.WasmToolCall `json:"call"`
+}
+
+type toolCallReply struct {
+	ID     int    `json:"id"`
+	OK     bool   `json:"ok"`
+	Result string `json:"result,omitempty"`
+	Error  string `json:"error,omitempty"`
+}
+
+// runWasmTool runs a stored tool module once in a per-call wasm-runner child
+// (--socket --tool mode) and bridges the module's NDJSON tool calls back to
+// the daemon, each authorized against the caller's grants before dispatch.
+// The runner has no preopened dirs and no network, so fs/network gates are
+// structural (adr/wasm-agent-tools.md §2); the timeout kills only this
+// runner child, never the daemon.
+func runWasmTool(ctx context.Context, store *memory.Store, run agent.WasmToolRun, maxMemoryMB int64) (string, error) {
+	// Verify the module (and tombstone) before touching the runner.
+	module, err := store.ToolPull(run.Hash)
+	if err != nil {
+		return "", err
+	}
+	runnerBin, cleanup, err := resolveRunnerBin()
+	if err != nil {
+		return "", err
+	}
+	defer cleanup()
+
+	dir, err := os.MkdirTemp("", "nine-wasmtool-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	sockPath := filepath.Join(dir, "tool.sock")
+	ln, err := net.Listen("unix", sockPath)
+	if err != nil {
+		return "", err
+	}
+	defer ln.Close()
+
+	hs, _ := json.Marshal(map[string]any{
+		"module_b64":    base64.StdEncoding.EncodeToString(module),
+		"format":        "wasip1",
+		"max_memory_mb": maxMemoryMB,
+		"tool_input":    run.Input,
+	})
+	cmd := exec.CommandContext(ctx, runnerBin, "--socket", sockPath, "--tool") //nolint:gosec // Nine-resolved runner binary
+	cmd.Stdin = newLineReader(append(hs, '\n'))
+	cmd.Env = append(os.Environ(), "NINE_TOOL_INPUT="+run.Input)
+	stderr := &strings.Builder{}
+	cmd.Stderr = stderr
+	if err := cmd.Start(); err != nil {
+		return "", fmt.Errorf("spawn wasm-runner: %w", err)
+	}
+
+	conn, err := ln.Accept()
+	if err != nil {
+		_ = cmd.Process.Kill()
+		return "", fmt.Errorf("accept tool bridge: %w", err)
+	}
+	defer conn.Close()
+
+	var out strings.Builder
+	enc := json.NewEncoder(conn)
+	sc := bufio.NewScanner(conn)
+	sc.Buffer(make([]byte, 1024*1024), 4*1024*1024)
+	for sc.Scan() {
+		line := sc.Bytes()
+		var req toolCallReq
+		if err := json.Unmarshal(line, &req); err != nil || req.Call.Name == "" {
+			// Plain output line from the module.
+			out.Write(line)
+			out.WriteByte('\n')
+			continue
+		}
+		reply := toolCallReply{ID: req.ID}
+		if !allowedCall(run.Allowed, req.Call.Name) {
+			reply.Error = fmt.Sprintf("call %q is outside the caller's grants", req.Call.Name)
+			slog.Warn("wasm tool call refused", "tool", run.Hash[:8], "call", req.Call.Name, "caller", run.Caller)
+		} else if run.OnCall == nil {
+			reply.Error = "no dispatcher bound for tool calls"
+		} else {
+			res, derr := run.OnCall(ctx, req.Call)
+			if derr != nil {
+				reply.Error = derr.Error()
+			} else {
+				reply.OK = true
+				reply.Result = res
+			}
+		}
+		if err := enc.Encode(reply); err != nil {
+			break
+		}
+	}
+	waitErr := cmd.Wait()
+	if ctx.Err() != nil {
+		return out.String(), ctx.Err()
+	}
+	if waitErr != nil {
+		return out.String(), fmt.Errorf("wasm-runner: %v: %s", waitErr, strings.TrimSpace(stderr.String()))
+	}
+	return out.String(), nil
+}
+
+// allowedCall reports whether a tool→tool call is within the caller's grants:
+// the call must be on the caller's allowlist.
+func allowedCall(allowed []string, name string) bool {
+	for _, a := range allowed {
+		if a == name || a == "*" {
+			return true
+		}
+	}
+	return false
+}
+
+// journalToolRun appends a tool_run event to the caller's session journal.
+func journalToolRun(store *memory.Store) func(agentID, typ string, payload any) {
+	return func(agentID, typ string, payload any) {
+		if agentID == "" {
+			agentID = "wasm-tools"
+		}
+		b, err := json.Marshal(payload)
+		if err != nil {
+			return
+		}
+		_ = store.SessionEventsAppend([]memory.SessionEvent{{
+			AgentID: agentID,
+			Type:    typ,
+			Payload: b,
+		}})
+	}
+}
+
+var _ = time.Second

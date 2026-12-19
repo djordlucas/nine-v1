@@ -629,6 +629,22 @@ func (f *AgentBuilder) build(agentID string, role Role, depthGuard int, gate gat
 		agent.RegisterGoRun(d, goCompileViaToolset(lc.Mgr), runWasmOneshot)
 	}
 
+	// wasm_run (adr/wasm-agent-tools.md P0): the general front — write source
+	// (compile via go-toolset, push to tools:/toolsrc:) or run a stored hash,
+	// in a per-call wasm-runner child, with tool→tool calls bridged back through
+	// this dispatcher under the caller's grants and every run journaled.
+	if len(filterByRole([]string{agent.WasmRunToolName}, role)) > 0 {
+		store := lc.Memory
+		maxMem := f.cfg.WorkerMaxMemoryMB
+		roleAllow := []string{"gap_report"}
+		if !role.AllTools {
+			roleAllow = append(roleAllow, role.Tools...)
+		}
+		agent.RegisterWasmRun(d, wasmRunDeps(store, goCompileViaToolset(lc.Mgr), maxMem, journalToolRun(store)), func(ctx context.Context) (string, []string) {
+			return agentID, roleAllow
+		})
+	}
+
 	// A deferred or hybrid loop's tool_search is the load path for its indexed
 	// tools, so it needs no embedder: it loads by name and ranks lexically.
 	deferred := ninectx.Defers(lc.ToolExposition)

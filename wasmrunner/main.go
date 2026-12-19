@@ -40,13 +40,14 @@ func main() {
 	socket := flag.String("socket", "", "daemon worker Unix socket to dial and bridge to (agent mode)")
 	listen := flag.String("listen", "", "plugin Unix socket to listen on and bridge to (wasm plugin mode, P3)")
 	oneshot := flag.Bool("oneshot", false, "run the module once with inherited stdio and exit with its code (go_run, P4)")
+	tool := flag.Bool("tool", false, "tool mode (adr/wasm-agent-tools.md): bridge the daemon socket as the tool's call channel; the module speaks NDJSON tool calls on stdout")
 	// Agent-mode identity flags, forwarded to the module as its WASI argv
 	// (the daemon spawns the runner exactly like `nine agent-worker`).
 	agentID := flag.String("agent-id", "", "agent id the module runs as (agent mode)")
 	role := flag.String("role", "", "resolved leaf role (agent mode)")
 	parent := flag.String("parent", "", "spawning session's agent id (agent mode)")
 	flag.Parse()
-	if *socket == "" && *listen == "" && !*oneshot {
+	if *socket == "" && (*listen == "" && !*oneshot && !*tool) {
 		fmt.Fprintln(os.Stderr, "nine-wasm-runner: --socket, --listen or --oneshot is required — this binary is spawned by the daemon, not run directly")
 		os.Exit(2)
 	}
@@ -62,6 +63,14 @@ func main() {
 		err = runOneshot()
 	case *listen != "":
 		err = runListen(*listen)
+	case *tool:
+		// The tool's run input arrives in the environment (argv would cap it);
+		// forward it as the module's last argv entry.
+		toolArgs := append([]string{"tool"}, moduleArgs...)
+		if in := os.Getenv("NINE_TOOL_INPUT"); in != "" {
+			toolArgs = append(toolArgs, in)
+		}
+		err = run(*socket, toolArgs)
 	default:
 		err = run(*socket, moduleArgs)
 	}
