@@ -640,7 +640,12 @@ func (f *AgentBuilder) build(agentID string, role Role, depthGuard int, gate gat
 	// in a per-call wasm-runner child, with tool→tool calls bridged back through
 	// this dispatcher under the caller's grants and every run journaled.
 	if len(filterByRole([]string{agent.WasmRunToolName}, role)) > 0 {
-		store := lc.Memory
+		// The tools namespace is SHARED across agents (adr/wasm-agent-tools.md
+		// §9.3: any agent can pull from it), so it lives in the registry store
+		// (f.cfg.Loop.Memory), not the per-agent store lc.Memory was just
+		// swapped to — otherwise the operator surface would read a different
+		// store than the one the tool was pushed to.
+		store := f.cfg.Loop.Memory
 		maxMem := f.cfg.WorkerMaxMemoryMB
 		roleAllow := []string{"gap_report"}
 		if !role.AllTools {
