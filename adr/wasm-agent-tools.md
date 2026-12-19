@@ -184,20 +184,48 @@ CLI/automation gets the same management operations.
 | P2 | Flip the agent runner topology from one shared runner to one runner process per agent; supervision loops over N children. The shared runner remains for tools spawned ad hoc | killing one agent's runner leaves the others serving |
 | P3 | UI surface (§6): generated-tools section on Builder › Tools, grant management in Inbox, journal provenance filter | operator can list, inspect, test, revoke a tool and decide a request from the UI |
 
-## 8. Open questions
+## 8. Model ergonomics: skill, source access, compilation
+
+**Skill.** Ship a `wasm-tools` skill (in `skills.d/`, served by the existing
+`skill_*` tools) that teaches the model the machinery: how to write a tool in Go,
+compile it, push it, run it via `wasm_run`, call MCP tools and built-ins from
+inside it, and request a capability when a gate blocks it. Without the skill the
+machinery exists but is undiscoverable.
+
+**Source access.** Models get read/copy access to tool *source*, so they can
+read, modify, and copy existing tools easily. Both artifacts are stored per hash:
+the compiled module in `tools:<hash>` and the source in `toolsrc:<hash>` (this
+resolves open question §9.2: store both). Read/copy is exposed through store
+namespace grants (`toolsrc` readable by all agents by default; `tools` pull by
+hash) and surfaces in the Builder › Tools UI. Modify = write new source,
+compile, push as a **new** hash — entries are immutable, so provenance never
+rewrites.
+
+**Compilation pipeline** (not previously defined; the existing gated `go_run`
+shows the pattern, this generalizes it):
+
+1. Model writes Go source for the tool (world `wasm-tool`, §3).
+2. `wasm_run` (or an explicit `tool_compile`) sends the source to the **toolchain
+   MCP plugin**, which runs `go build`/`tinygo build` for wasip1/wasip2 — the
+   toolchain never enters the Nine image. Compile has its own timeout and size
+   cap (module ≤ 10 MB, open question §9.1).
+3. The plugin returns the module bytes; the daemon hashes them (sha256), stores
+   module in `tools:<hash>` and source in `toolsrc:<hash>`.
+4. The run then proceeds as §4: pull by hash, verify, instantiate with grants.
+
+## 9. Open questions
 
 1. Tool size vs the store quota: wasm modules are KBs–low MBs, but many of them
    share the `[processes]` database's `max_page_count` ceiling — raise it for
    the memory store, or cap module size at push time? Leaning: cap at push
    (e.g. 10 MB) and keep the default quota.
-2. Store source + compiled module, or module only? Source gives the UI something
-   readable to inspect; the hash covers integrity either way. Leaning: both,
-   source under a `toolsrc:` prefix.
+2. ~~Store source + compiled module, or module only?~~ **Decided: both** — module in
+   `tools:<hash>`, source in `toolsrc:<hash>` (§8), so models can read/modify/copy.
 3. Should an agent be able to run a tool it did not author? Default per §1:
    yes, any agent can pull from the shared namespace — confirm that is the
    intent, or scope pulls per author.
 
-## 9. Test plan
+## 10. Test plan
 
 - P0: a generated tool runs via `wasm_run`, calls an MCP tool and a built-in
   through the dispatcher, and is refused when outside the caller's grants; every
@@ -219,3 +247,7 @@ CLI/automation gets the same management operations.
 - P3: the UI lists generated tools with provenance, runs a sandboxed test
   invocation, revokes via tombstone, and approves/declines a capability request
   from the Inbox with effect on the running daemon.
+- Skill/compile/source: the `wasm-tools` skill is served to models; a model
+  reads a tool's source from `toolsrc:<hash>`, modifies it, compiles via the
+  toolchain MCP plugin under the size/timeout caps, and the new module lands as
+  a new hash with the old entry untouched.
