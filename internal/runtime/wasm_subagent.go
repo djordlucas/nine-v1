@@ -88,11 +88,14 @@ func (f *AgentBuilder) runSubAgentWasm(ctx context.Context, parentID, task, subI
 	// A test hook replaces the runner exec entirely, so skip runner/module
 	// resolution when one is installed.
 	if f.spawnWorkerHook != nil {
-		stop, crashCh, err := f.spawnWasmWorker(sp, subID, leaf.Name, parentID, "", nil, "")
+		h, err := f.runners.acquire(subID, func() (func(), chan error, error) {
+			return f.spawnWasmWorker(sp, subID, leaf.Name, parentID, "", nil, "")
+		})
 		if err != nil {
 			return agent.SubAgentResult{Task: task, Err: err}, true
 		}
-		return f.driveWasmWorker(ctx, sp, parentID, task, subID, taskID, leaf, prompt, stop, crashCh)
+		defer f.runners.release(subID)
+		return f.driveWasmWorker(ctx, sp, parentID, task, subID, taskID, leaf, prompt, func() {}, h.exitCh)
 	}
 
 	// Resolution order: configured path, then next to the nine binary, then
@@ -165,15 +168,19 @@ func (f *AgentBuilder) runSubAgentWasm(ctx context.Context, parentID, task, subI
 		runnerCleanupFn()
 	}()
 
-	// Spawn the worker. Production always execs the wasm-runner; tests may
-	// inject spawnWorkerHook to drive a worker over the socket without the
-	// runner binary (wasm stays the only production spawn mode).
-	stop, crashCh, err := f.spawnWasmWorker(sp, subID, leaf.Name, parentID, runnerBin, moduleBytes, format)
+	// Spawn the worker through the supervisor: one runner process per agent,
+	// supervised — a crash restarts that agent's runner without touching the
+	// others (adr/wasm-agent-tools.md P2). Production always execs the
+	// wasm-runner; tests may inject spawnWorkerHook to drive a worker over the
+	// socket without the runner binary (wasm stays the only production mode).
+	h, err := f.runners.acquire(subID, func() (func(), chan error, error) {
+		return f.spawnWasmWorker(sp, subID, leaf.Name, parentID, runnerBin, moduleBytes, format)
+	})
 	if err != nil {
 		return agent.SubAgentResult{Task: task, Err: err}, true
 	}
-	defer stop()
-	return f.driveWasmWorker(ctx, sp, parentID, task, subID, taskID, leaf, prompt, stop, crashCh)
+	defer f.runners.release(subID)
+	return f.driveWasmWorker(ctx, sp, parentID, task, subID, taskID, leaf, prompt, func() {}, h.exitCh)
 }
 
 // driveWasmWorker waits for the spawned worker to register, delivers the task,

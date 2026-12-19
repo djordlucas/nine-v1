@@ -202,6 +202,9 @@ type AgentBuilder struct {
 	// sink journals each delegated sub-agent's own execution trajectory under its
 	// ID, so `nine trace --sub-agents` can nest it beneath the parent. nil = off.
 	sink EventSink
+	// runners supervises the agent wasm-runner children — one runner process per
+	// agent, a supervision loop over the set (adr/wasm-agent-tools.md P2).
+	runners *runnerSupervisor
 
 	subAgentMu      sync.RWMutex
 	activeSubAgents []protocol.SubAgentInfo
@@ -257,7 +260,7 @@ func NewAgentBuilder(cfg AgentBuilderConfig) *AgentBuilder {
 	if cfg.Loop.Memory != nil {
 		rs = cfg.Loop.Memory
 	}
-	f := &AgentBuilder{cfg: cfg, roles: NewRoleRegistry(rs, cfg.DefaultLeafRole), calibration: ninectx.NewCalibration()}
+	f := &AgentBuilder{cfg: cfg, roles: NewRoleRegistry(rs, cfg.DefaultLeafRole), calibration: ninectx.NewCalibration(), runners: newRunnerSupervisor()}
 	f.queuePtr.Store(cfg.InitialQueue)
 	return f
 }
