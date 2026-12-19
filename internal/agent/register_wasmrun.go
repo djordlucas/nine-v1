@@ -29,7 +29,10 @@ type WasmToolRun struct {
 	Caller    string // agent/session id whose grants apply
 	Allowed   []string
 	OnCall    func(ctx context.Context, call WasmToolCall) (string, error) // authorized dispatch
-	OnJournal func(payload any)                                             // host-boundary journal hook
+	// Check reports whether a capability kind (network/fs/store/llm/journal/hitl)
+	// is granted to the caller right now; nil means all granted.
+	Check     func(kind string) bool
+	OnJournal func(payload any) // host-boundary journal hook
 }
 
 // WasmRunDeps are the seams wasm_run needs. Nil compile means source→module

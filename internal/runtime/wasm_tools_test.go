@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"nine/internal/agent"
+	"nine/internal/memory"
 	"nine/internal/memory/memtest"
 )
 
@@ -52,5 +53,41 @@ func TestJournalToolRunAppends(t *testing.T) {
 	}
 	if len(evs) != 1 || evs[0].Type != "tool_run" || !strings.Contains(string(evs[0].Payload), "abc") {
 		t.Fatalf("events = %+v", evs)
+	}
+}
+
+func TestCallGranted(t *testing.T) {
+	run := agent.WasmToolRun{Allowed: []string{"read_file", "llm_complete"}, Check: func(kind string) bool { return kind == "llm" }}
+	if !callGranted(run, "read_file") {
+		t.Fatal("allowlisted plain call should pass")
+	}
+	if !callGranted(run, "llm_complete") {
+		t.Fatal("llm_complete should pass with llm grant")
+	}
+	run.Check = func(kind string) bool { return false }
+	if callGranted(run, "llm_complete") {
+		t.Fatal("llm_complete must fail without the llm grant")
+	}
+	if callGranted(run, "shell") {
+		t.Fatal("non-allowlisted call must fail")
+	}
+}
+
+func TestGrantCheckerLiveRows(t *testing.T) {
+	st, err := memtest.Open(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caps := NewCapabilityService(st)
+	check := grantChecker(caps)
+	if check("network") {
+		t.Fatal("network must be off by default")
+	}
+	// An approved grant row takes effect live, no restart (adr/wasm-agent-tools.md §5).
+	if err := st.CapabilityGrantsReconcile([]memory.CapabilityGrant{{ID: "g1", Source: "approved", Capability: "network", Params: `{"mode":"proxy"}`}}); err != nil {
+		t.Fatal(err)
+	}
+	if !check("network") {
+		t.Fatal("network must be granted after the row lands")
 	}
 }

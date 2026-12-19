@@ -247,6 +247,7 @@ func Assemble(c AssemblyConfig) *Assembly {
 		// same store and the same notification feed, so a request an agent makes
 		// while nobody is watching still reaches `nine notifications`.
 		RequestCapability:  NewCapabilityRequester(c.Store, notifyUser),
+		Capabilities:       NewCapabilityService(c.Store),
 		Sup:                supervisor,
 		TaskTimeoutSeconds: c.TaskTimeoutSeconds,
 		HITL:               c.HITL,

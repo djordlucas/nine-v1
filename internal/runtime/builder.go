@@ -117,6 +117,9 @@ type AgentBuilderConfig struct {
 	// It returns a requester per agent rather than taking an agentID, so the
 	// closure carries the asking session and the handler cannot name another.
 	RequestCapability  func(agentID string) agent.CapabilityRequester
+	// Capabilities is the live grant surface (adr/capability-grants.md); wasm
+	// tool→tool calls are gated against it per call (adr/wasm-agent-tools.md §5).
+	Capabilities       *CapabilityService
 	Sup                *Supervisor
 	TaskTimeoutSeconds int // default 1800 (30 min) when 0
 
@@ -640,7 +643,7 @@ func (f *AgentBuilder) build(agentID string, role Role, depthGuard int, gate gat
 		if !role.AllTools {
 			roleAllow = append(roleAllow, role.Tools...)
 		}
-		agent.RegisterWasmRun(d, wasmRunDeps(store, goCompileViaToolset(lc.Mgr), maxMem, journalToolRun(store)), func(ctx context.Context) (string, []string) {
+		agent.RegisterWasmRun(d, wasmRunDeps(store, f.cfg.Capabilities, goCompileViaToolset(lc.Mgr), maxMem, journalToolRun(store)), func(ctx context.Context) (string, []string) {
 			return agentID, roleAllow
 		})
 	}

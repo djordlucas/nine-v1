@@ -26,7 +26,7 @@ import (
 // wasmRunDeps builds the wasm_run seams (adr/wasm-agent-tools.md P0): compile
 // via the go-toolset MCP plugin, push/pull in tools:/toolsrc:, run in the
 // runner. journal appends the tool_run provenance event.
-func wasmRunDeps(store *memory.Store, compile agent.GoCompileFn, maxMemoryMB int64, journal func(agentID, typ string, payload any)) agent.WasmRunDeps {
+func wasmRunDeps(store *memory.Store, caps *CapabilityService, compile agent.GoCompileFn, maxMemoryMB int64, journal func(agentID, typ string, payload any)) agent.WasmRunDeps {
 	return agent.WasmRunDeps{
 		Compile: compile,
 		Push: func(ctx context.Context, author, source string, module []byte, format string) (string, error) {
@@ -44,6 +44,9 @@ func wasmRunDeps(store *memory.Store, compile agent.GoCompileFn, maxMemoryMB int
 			return module, meta.Format, nil
 		},
 		Run: func(ctx context.Context, run agent.WasmToolRun) (string, error) {
+			if run.Check == nil && caps != nil {
+				run.Check = grantChecker(caps)
+			}
 			out, err := runWasmTool(ctx, store, run, maxMemoryMB)
 			if journal != nil {
 				journal(run.Caller, "tool_run", map[string]any{
@@ -143,7 +146,7 @@ func runWasmTool(ctx context.Context, store *memory.Store, run agent.WasmToolRun
 			continue
 		}
 		reply := toolCallReply{ID: req.ID}
-		if !allowedCall(run.Allowed, req.Call.Name) {
+		if !callGranted(run, req.Call.Name) {
 			reply.Error = fmt.Sprintf("call %q is outside the caller's grants", req.Call.Name)
 			slog.Warn("wasm tool call refused", "tool", run.Hash[:8], "call", req.Call.Name, "caller", run.Caller)
 		} else if run.OnCall == nil {
@@ -180,6 +183,57 @@ func allowedCall(allowed []string, name string) bool {
 		}
 	}
 	return false
+}
+
+// toolCallCapability maps a tool name to the capability kind a wasm tool needs
+// granted to make that call (adr/wasm-agent-tools.md §5). Empty means no
+// capability gate beyond the allowlist.
+func toolCallCapability(name string) string {
+	switch {
+	case name == "llm_complete":
+		return "llm"
+	case strings.HasPrefix(name, "journal"):
+		return "journal"
+	case name == "ask_human":
+		return "hitl"
+	case name == "shell" || strings.HasPrefix(name, "net_") || strings.HasPrefix(name, "http"):
+		return "network"
+	}
+	return ""
+}
+
+// callGranted applies both gates: the caller's allowlist, then the live grant
+// rows (per-call, daemon-side — adr/wasm-agent-tools.md §5 step 4).
+func callGranted(run agent.WasmToolRun, name string) bool {
+	if !allowedCall(run.Allowed, name) {
+		return false
+	}
+	kind := toolCallCapability(name)
+	if kind == "" {
+		return true
+	}
+	if run.Check == nil {
+		return true
+	}
+	return run.Check(kind)
+}
+
+// grantChecker reports whether a capability kind is granted right now, from
+// the live grant rows (adr/capability-grants.md); an approved grant takes
+// effect on the running daemon with no restart.
+func grantChecker(caps *CapabilityService) func(kind string) bool {
+	return func(kind string) bool {
+		st, err := caps.State()
+		if err != nil {
+			return false
+		}
+		for _, g := range st.Grants {
+			if g.Capability == kind {
+				return true // revoked rows are deleted, so presence means in force
+			}
+		}
+		return false
+	}
 }
 
 // journalToolRun appends a tool_run event to the caller's session journal.
