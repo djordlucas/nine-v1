@@ -207,9 +207,14 @@
     padding: var(--space-4) 0 var(--space-2);
   }
 
-  /* The phone header is title + live/theme controls; the page's own extras
-     (the Agents counts) have no room there and pushed the controls off the
-     right edge, so they stay desktop-only. The title truncates instead. */
+  /* The phone header wraps instead of overflowing: title + live/theme stay on
+     the first row, the page's own extras (the Agents counts) wrap below, and
+     the title truncates rather than pushing the controls off the right edge. */
+  .header {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+
   .header h1 {
     min-width: 0;
     overflow: hidden;
@@ -218,11 +223,13 @@
   }
 
   .headerSlot {
-    display: none;
+    min-width: 0;
+    overflow: hidden;
   }
 
   .headerFoot {
     flex: none;
+    margin-left: auto;
   }
 
   .content {
