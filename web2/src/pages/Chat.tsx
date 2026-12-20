@@ -38,9 +38,6 @@ async function loadHistory(id: string): Promise<{ items: Schemas['HistoryEntry']
   return { items: last.data ?? [], total };
 }
 
-/** Whether Enter should send: on a keyboard, yes; on a touch screen it is a newline. */
-const enterSends = () => !matchMedia('(pointer: coarse)').matches;
-
 /**
  * One conversation: its transcript, then each turn live over its WebSocket,
  * whoever started it. Send a turn, answer the session's questions, cancel a
@@ -968,7 +965,7 @@ function Composer({
           rows={1}
           aria-label="Message"
           placeholder={busy ? 'A message now waits for the turn to finish' : 'Message — Enter sends'}
-          title={enterSends() ? 'Enter sends, Shift+Enter for a new line' : undefined}
+          title="Enter sends, Shift+Enter for a new line"
           value={text}
           onInput={(e) => {
             setText((e.target as HTMLTextAreaElement).value);
@@ -980,7 +977,7 @@ function Composer({
           onSelect={updateCaret}
           onFocus={updateCaret}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && enterSends()) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
               e.preventDefault();
               submit();
             }
@@ -1028,9 +1025,6 @@ function Composer({
             <Icon name="brain" size={16} /> Think
           </button>
           {planMode && <PlanButton id={id} mode={planMode} onChange={onPlanMode} onError={setError} />}
-          <button type="submit" class={`button ${styles.actionBtn} ${styles.send}`} disabled={!text.trim() && attachments.length === 0}>
-            <Icon name="send" size={16} /> Send
-          </button>
         </div>
       </div>
       {trailing && <div class={styles.session}>{trailing}</div>}

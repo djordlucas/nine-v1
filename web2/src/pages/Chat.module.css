@@ -714,13 +714,6 @@
   gap: var(--space-1);
 }
 
-/* Send is the round accent button at the end of the bar. */
-.send {
-  border-radius: 0;
-  min-height: 38px;
-  padding: 0 var(--space-3);
-}
-
 /* Nine's avatar beside each reply. */
 .avatar {
   flex: none;
@@ -967,9 +960,6 @@
     border-radius: 0;
   }
 
-  .msgRow .actions .send {
-    background: var(--accent);
-  }
 }
 
 /* The model's reasoning: a quiet inset panel, open while it streams, with an
