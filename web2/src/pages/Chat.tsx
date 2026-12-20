@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preac
 import { useLocation } from 'preact-iso';
 import { api, errorMessage, get, type Schemas } from '../api/client';
 import { ConversationSocket, type SocketState } from '../api/socket';
+import { BoardPanel } from './Board';
 import { answered, apply, empty, fromHistory, pendingQuestions, reconcile, sent, type Chat as ChatState, type Item } from '../chat';
 import { shortId } from '../journal';
 import { Markdown } from '../markdown';
@@ -412,6 +413,11 @@ export function Chat({
       </header>
 
       {panel && <ContextPanel id={id} model={llm.model} provider={llm.provider} context={chat.context ?? contextNow} />}
+      {hasBoard && boardOpen && (
+        <section class={`card ${styles.context}`} aria-label="Board">
+          <BoardPanel conversation={id} />
+        </section>
+      )}
       </div>
       {loadError && <ErrorBox message={loadError} onRetry={() => void loadRef.current()} />}
 

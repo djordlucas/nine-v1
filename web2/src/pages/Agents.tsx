@@ -22,7 +22,6 @@ import split from '../components/Split.module.css';
 import detail from '../components/Detail.module.css';
 import styles from './Agents.module.css';
 import { param, processEvents, ProcessChat, ProcessPanel, processPath } from './Processes';
-import { BoardPanel } from './Board';
 
 const COLLAPSED_KEY = 'nine.agents.collapsed';
 
@@ -105,13 +104,16 @@ function Activity({ id, isProcess, onRenamed }: { id: string; isProcess: boolean
           <Chat id={id} onRenamed={onRenamed} hasBoard={orchestrator} boardOpen={showSide} onToggleBoard={() => setShowSide((s) => !s)} />
         )}
       </div>
-      <button type="button" class={`buttonSecondary ${styles.sideToggle}`} aria-expanded={showSide} onClick={() => setShowSide((s) => !s)}>
-        {showSide ? (isProcess ? 'Hide details' : 'Hide board') : isProcess ? 'Details' : 'Board'}
-      </button>
-      <aside class={`${styles.activitySide} ${showSide ? '' : styles.sideHidden}`} aria-label={isProcess ? 'Process details' : 'Board'}>
-        {isProcess && <ProcessPanel id={id} />}
-        {orchestrator && <BoardPanel conversation={id} />}
-      </aside>
+      {isProcess && (
+        <>
+          <button type="button" class={`buttonSecondary ${styles.sideToggle}`} aria-expanded={showSide} onClick={() => setShowSide((s) => !s)}>
+            {showSide ? 'Hide details' : 'Details'}
+          </button>
+          <aside class={`${styles.activitySide} ${showSide ? '' : styles.sideHidden}`} aria-label="Process details">
+            <ProcessPanel id={id} />
+          </aside>
+        </>
+      )}
     </div>
   );
 }
