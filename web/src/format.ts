@@ -15,6 +15,14 @@ export function num(n: number | undefined): string {
   return (n ?? 0).toLocaleString();
 }
 
+/** A byte count, briefly (3.2 MB). */
+export function bytes(n: number | undefined): string {
+  if (n === undefined || !Number.isFinite(n)) return '';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 /** A duration in milliseconds, briefly. */
 export function duration(ms: number | undefined): string {
   if (ms === undefined || !Number.isFinite(ms)) return '';
