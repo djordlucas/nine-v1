@@ -1,4 +1,3 @@
-import type { ComponentChildren } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { api, errorMessage, get, type Schemas } from '../api/client';
@@ -386,7 +385,7 @@ export function Chat({ id, onRenamed, readOnly }: { id: string; onRenamed?: () =
         </details>
       </header>
 
-      {panel && <ContextPanel id={id} />}
+      {panel && <ContextPanel id={id} model={llm.model} provider={llm.provider} context={chat.context ?? contextNow} />}
       </div>
       {loadError && <ErrorBox message={loadError} onRetry={() => void loadRef.current()} />}
 
@@ -436,10 +435,8 @@ export function Chat({ id, onRenamed, readOnly }: { id: string; onRenamed?: () =
       )}
       <div ref={bottom} />
 
-      <footer class={styles.footer}>
-        {ro ? (
-          <SessionBar model={llm.model} provider={llm.provider} context={chat.context ?? contextNow} />
-        ) : (
+      {!ro && (
+        <footer class={styles.footer}>
           <Composer
             id={id}
             busy={chat.busy}
@@ -447,10 +444,9 @@ export function Chat({ id, onRenamed, readOnly }: { id: string; onRenamed?: () =
             onCancel={cancel}
             planMode={info?.plan_mode}
             onPlanMode={(plan_mode) => setInfo((i) => ({ ...(i ?? {}), plan_mode }))}
-            trailing={<SessionBar model={llm.model} provider={llm.provider} context={chat.context ?? contextNow} />}
           />
-        )}
-      </footer>
+        </footer>
+      )}
     </div>
   );
 }
@@ -831,7 +827,6 @@ function Composer({
   onCancel,
   planMode,
   onPlanMode,
-  trailing,
 }: {
   id: string;
   busy: boolean;
@@ -839,8 +834,6 @@ function Composer({
   onCancel: () => void;
   planMode?: string;
   onPlanMode: (mode: string) => void;
-  /** The session details (model, context), on the same row as the buttons. */
-  trailing?: ComponentChildren;
 }) {
   const [text, setText] = useState('');
   const [think, setThink] = useState(false);
@@ -1027,7 +1020,6 @@ function Composer({
           {planMode && <PlanButton id={id} mode={planMode} onChange={onPlanMode} onError={setError} />}
         </div>
       </div>
-      {trailing && <div class={styles.session}>{trailing}</div>}
     </form>
   );
 }
@@ -1118,7 +1110,17 @@ function tokens(n: number): string {
 }
 
 /** What the session's next model call would be shown, by section. */
-function ContextPanel({ id }: { id: string }) {
+function ContextPanel({
+  id,
+  model,
+  provider,
+  context,
+}: {
+  id: string;
+  model: string;
+  provider: string;
+  context?: { used: number; budget: number };
+}) {
   const [report, setReport] = useState<ContextReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -1129,6 +1131,7 @@ function ContextPanel({ id }: { id: string }) {
   }, [id]);
   return (
     <section class={`card ${styles.context}`} aria-label="Context">
+      <SessionBar model={model} provider={provider} context={context} />
       {error && <p class="error">{error}</p>}
       {!report && !error && <Loading />}
       {report && (
