@@ -99,7 +99,11 @@ function Activity({ id, isProcess, onRenamed }: { id: string; isProcess: boolean
       <a class={`${detail.back} ${styles.backRow}`} href="/conversations" aria-label="All agents">‹</a>
       <div class={styles.activityMain}>
         {!isProcess && <CapRequests agent={id} />}
-        {isProcess ? <ProcessChat id={id} /> : <Chat id={id} onRenamed={onRenamed} />}
+        {isProcess ? (
+          <ProcessChat id={id} />
+        ) : (
+          <Chat id={id} onRenamed={onRenamed} hasBoard={orchestrator} boardOpen={showSide} onToggleBoard={() => setShowSide((s) => !s)} />
+        )}
       </div>
       <button type="button" class={`buttonSecondary ${styles.sideToggle}`} aria-expanded={showSide} onClick={() => setShowSide((s) => !s)}>
         {showSide ? (isProcess ? 'Hide details' : 'Hide board') : isProcess ? 'Details' : 'Board'}

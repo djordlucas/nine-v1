@@ -55,7 +55,6 @@ export const sections: Section[] = [
   { path: '/conversations', label: 'Agents', icon: 'chat' },
   { path: '/builder', label: 'Builder', icon: 'dashboard' },
   { path: '/data', label: 'Data', icon: 'data' },
-  { path: '/journal', label: 'Journal', icon: 'journal' },
   { path: '/system', label: 'System', icon: 'system', foot: true },
 ];
 

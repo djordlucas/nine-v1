@@ -1383,3 +1383,18 @@
   padding-bottom: var(--space-2);
   border-bottom: 2px solid var(--border);
 }
+
+/* The board toggle in the chat header, left of the more-actions menu; on a
+   desktop the board is always beside the chat, so the button is phone-only. */
+.boardBtn {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .boardBtn {
+    display: grid;
+    place-items: center;
+    width: var(--touch);
+    height: var(--touch);
+  }
+}

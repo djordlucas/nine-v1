@@ -7,7 +7,6 @@ import { Shell } from './components/Shell';
 import { Builder } from './pages/Builder';
 import { Data } from './pages/Data';
 import { Agents } from './pages/Agents';
-import { Journal } from './pages/Journal';
 import { Login } from './pages/Login';
 import { NotFound } from './pages/NotFound';
 import { System } from './pages/System';
@@ -18,6 +17,15 @@ function Home() {
   const { route } = useLocation();
   useEffect(() => {
     route('/conversations', true);
+  }, []);
+  return null;
+}
+
+/** Old /journal links: the journal lives under System now. */
+function JournalRedirect() {
+  const { route } = useLocation();
+  useEffect(() => {
+    route('/system/journal', true);
   }, []);
   return null;
 }
@@ -128,7 +136,7 @@ export function App() {
           <Route path="/data/database/:table" component={Data} />
           <Route path="/data/*" component={Data} />
           <Route path="/data" component={Data} />
-          <Route path="/journal" component={Journal} />
+          <Route path="/journal" component={JournalRedirect} />
           <Route path="/builder/goals" component={Builder} />
           <Route path="/builder/agents/:id" component={Builder} />
           <Route path="/builder/agents" component={Builder} />

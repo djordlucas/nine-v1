@@ -47,7 +47,21 @@ async function loadHistory(id: string): Promise<{ items: Schemas['HistoryEntry']
  * session, which its process drives, has no message box, rename or controls
  * beyond the context.
  */
-export function Chat({ id, onRenamed, readOnly }: { id: string; onRenamed?: () => void; readOnly?: boolean }) {
+export function Chat({
+  id,
+  onRenamed,
+  readOnly,
+  hasBoard,
+  boardOpen,
+  onToggleBoard,
+}: {
+  id: string;
+  onRenamed?: () => void;
+  readOnly?: boolean;
+  hasBoard?: boolean;
+  boardOpen?: boolean;
+  onToggleBoard?: () => void;
+}) {
   const { route } = useLocation();
   const [info, setInfo] = useState<Schemas['ConversationInfo'] | null>(null);
   const [missing, setMissing] = useState(false);
@@ -338,6 +352,18 @@ export function Chat({ id, onRenamed, readOnly }: { id: string; onRenamed?: () =
             </>
           )}
         </div>
+        {hasBoard && onToggleBoard && (
+          <button
+            type="button"
+            class={`${detail.action} ${detail.iconAction} ${styles.boardBtn}`}
+            aria-expanded={boardOpen}
+            aria-label="Board"
+            title={boardOpen ? 'Hide the board' : 'Show the board'}
+            onClick={onToggleBoard}
+          >
+            <Icon name="board" size={16} />
+          </button>
+        )}
         {/* A phone has no room for the icon row, so the same actions live in a
             menu; on a desktop the menu is display:none and only the row shows. */}
         <details class={styles.moreMenu} ref={menuRef}>
