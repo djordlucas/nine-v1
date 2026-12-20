@@ -74,6 +74,7 @@ export function Shell({ children }: { children: ComponentChildren }) {
 
       <div class={styles.main}>
         <header class={styles.header}>
+          <span class={styles.mark} aria-hidden="true">9</span>
           <h1>{current.label}</h1>
           {headerSlot.value && <div class={styles.headerSlot}>{headerSlot.value}</div>}
           {/* On a phone the rail is gone, so the live state and the controls

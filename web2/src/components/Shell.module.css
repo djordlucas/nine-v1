@@ -33,12 +33,18 @@
 }
 
 .brand::before {
-  content: '';
+  content: '9';
+  display: inline-grid;
+  place-items: center;
   width: 14px;
   height: 14px;
   border-radius: 0;
   border: 2px solid var(--ink);
   background: var(--accent);
+  color: var(--accent-text);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
   box-shadow: 2px 2px 0 var(--ink);
 }
 
@@ -148,6 +154,28 @@
 .header h1 {
   font-size: var(--text-2xl);
   letter-spacing: -0.03em;
+}
+
+/* The mark in the phone's top bar (the rail it belongs to is hidden there). */
+.mark {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .mark {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 26px;
+    height: 26px;
+    border: 2px solid var(--ink);
+    background: var(--accent);
+    color: var(--accent-text);
+    font-size: 14px;
+    font-weight: 800;
+    line-height: 1;
+    box-shadow: 2px 2px 0 var(--ink);
+  }
 }
 
 /* The page's own extras on the label row (the Agents counts). */
@@ -420,8 +448,9 @@
   }
 
   .brand::before {
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
+    font-size: 18px;
   }
 
   .brand .instance {
