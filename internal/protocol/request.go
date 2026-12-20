@@ -173,6 +173,15 @@ type ToolDeleteReq struct {
 	Tool string
 }
 
+// WasmToolsReq is one operator request against the generated-Wasm-tool store
+// (adr/wasm-agent-tools.md §6): Op is list|get|source|run|revoke, Hash and
+// Input carry the arguments.
+type WasmToolsReq struct {
+	Op    string
+	Hash  string
+	Input string
+}
+
 // ToolVersionsReq asks for a tool's versions.
 type ToolVersionsReq struct {
 	Tool string
@@ -362,6 +371,7 @@ func (SupervisorEventReq) Type() MsgType     { return TypeSupervisorEvent }
 func (RolesListReq) Type() MsgType         { return TypeRolesList }
 func (ToolCallReq) Type() MsgType          { return TypeToolCall }
 func (ToolDeleteReq) Type() MsgType        { return TypeToolDelete }
+func (WasmToolsReq) Type() MsgType          { return TypeWasmTools }
 func (ToolVersionsReq) Type() MsgType      { return TypeToolVersions }
 func (ToolRestoreReq) Type() MsgType       { return TypeToolRestore }
 func (WorkflowStopReq) Type() MsgType      { return TypeWorkflowStop }
@@ -510,6 +520,16 @@ func DecodeRequest(m Msg) (Request, error) {
 		return RolesListReq{}, nil
 	case TypeToolDelete:
 		return ToolDeleteReq{Tool: m.ToolName}, nil
+	case TypeWasmTools:
+		var w struct {
+			Op    string `json:"op"`
+			Hash  string `json:"hash"`
+			Input string `json:"input"`
+		}
+		if err := json.Unmarshal([]byte(m.Text), &w); err != nil {
+			return nil, fmt.Errorf("bad wasm_tools request: %w", err)
+		}
+		return WasmToolsReq{Op: w.Op, Hash: w.Hash, Input: w.Input}, nil
 	case TypeToolVersions:
 		return ToolVersionsReq{Tool: m.ToolName}, nil
 	case TypeToolRestore:

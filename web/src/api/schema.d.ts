@@ -1324,6 +1324,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/wasm-tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List generated Wasm tools
+         * @description Lists the agent-generated Wasm tools in the hash-addressed store (adr/wasm-agent-tools.md §4), newest first, including revoked tombstones.
+         */
+        get: operations["listGeneratedTools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wasm-tools/{hash}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a generated Wasm tool's metadata
+         * @description Returns one stored tool's metadata (hash, format, size, author, creation time, revoked flag, run count).
+         */
+        get: operations["getGeneratedTool"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wasm-tools/{hash}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a generated Wasm tool's source
+         * @description Returns the Go source a generated tool was compiled from.
+         */
+        get: operations["getGeneratedToolSource"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wasm-tools/{hash}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a generated Wasm tool sandboxed
+         * @description Runs a stored tool once in a per-call wasm-runner child. Tool→tool calls are allowlisted to a read-only set and gated by live capability grants; the run is journaled as tool_run.
+         */
+        post: operations["runGeneratedTool"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wasm-tools/{hash}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke a generated Wasm tool
+         * @description Tombstones a stored tool — the entries stay but the hash can no longer be pulled or run — and journals the revocation.
+         */
+        post: operations["revokeGeneratedTool"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/capabilities": {
         parameters: {
             query?: never;
@@ -2831,6 +2931,50 @@ export interface components {
             spawned_at_seq: number;
             events?: components["schemas"]["TraceEvent"][];
             error?: string;
+        };
+        /** @description One agent-generated Wasm tool in the hash-addressed store (adr/wasm-agent-tools.md §4). */
+        GeneratedToolMeta: {
+            /** @description content hash (sha256 hex) of the stored module; the store key under tools:<hash> */
+            hash: string;
+            /**
+             * @description module format, wasip1 or wasip2
+             * @enum {string}
+             */
+            format: "wasip1" | "wasip2";
+            /** @description module size in bytes */
+            size: number;
+            /** @description caller session/agent id that pushed the tool */
+            author: string;
+            /** @description RFC 3339 creation time */
+            created_at: string;
+            /** @description tombstoned — the hash can no longer be pulled or run */
+            revoked?: boolean;
+            /** @description how many times the tool has run successfully */
+            runs: number;
+        };
+        /** @description Every generated Wasm tool, newest first. */
+        ListGeneratedToolsResponse: {
+            data: components["schemas"]["GeneratedToolMeta"][];
+        };
+        /** @description The Go source a generated tool was compiled from. */
+        GeneratedToolSourceResponse: {
+            hash: string;
+            source: string;
+        };
+        /** @description Arguments for a sandboxed test-run of a stored tool. */
+        RunGeneratedToolRequest: {
+            /** @description JSON string passed to the tool as its run input */
+            input?: string;
+        };
+        /** @description The tool's output from one sandboxed run. */
+        RunGeneratedToolResponse: {
+            hash: string;
+            output: string;
+        };
+        /** @description Confirmation that a tool was tombstoned. */
+        RevokeGeneratedToolResponse: {
+            hash: string;
+            revoked: boolean;
         };
         /** @description One tool in a listing, with where it came from and whether it loaded. */
         ToolInfo: {
@@ -7693,6 +7837,295 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            /** @description internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description daemon unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listGeneratedTools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListGeneratedToolsResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            /** @description internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description daemon unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getGeneratedTool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description content hash of the stored module */
+                hash: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneratedToolMeta"];
+                };
+            };
+            /** @description missing hash */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description no stored tool by that hash */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            /** @description internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description daemon unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getGeneratedToolSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description content hash of the stored module */
+                hash: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneratedToolSourceResponse"];
+                };
+            };
+            /** @description missing hash */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description no stored tool by that hash */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            /** @description internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description daemon unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    runGeneratedTool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description content hash of the stored module */
+                hash: string;
+            };
+            cookie?: never;
+        };
+        /** @description The run input passed to the tool; empty object runs it with no input. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunGeneratedToolRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunGeneratedToolResponse"];
+                };
+            };
+            /** @description missing hash or invalid body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description no stored tool by that hash, or it is revoked */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            /** @description internal error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description daemon unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    revokeGeneratedTool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description content hash of the stored module */
+                hash: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokeGeneratedToolResponse"];
+                };
+            };
+            /** @description missing hash */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description no stored tool by that hash */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             429: components["responses"]["TooManyRequests"];
             /** @description internal error */
             500: {

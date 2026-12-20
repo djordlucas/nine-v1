@@ -22,7 +22,9 @@ func goCompileViaToolset(mgr *plugin.Manager) agent.GoCompileFn {
 		if mgr == nil {
 			return nil, "", fmt.Errorf("no plugin manager: go-toolset unavailable")
 		}
-		p, ok := mgr.PluginByName(goToolsetServer)
+		// MCP servers run as plugins named "mcp:<server>" (MCPInstanceName), so
+		// the lookup must use the prefixed name.
+		p, ok := mgr.PluginByName(plugin.MCPInstanceName(goToolsetServer))
 		if !ok {
 			return nil, "", fmt.Errorf("MCP server %q is not configured or not running (add [[mcp.server]] name = %q)", goToolsetServer, goToolsetServer)
 		}

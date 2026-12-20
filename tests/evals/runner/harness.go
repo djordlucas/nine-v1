@@ -790,7 +790,7 @@ func inprocWorkerHook(socketPath, subID, role, parentID string) (func(), chan er
 	}
 	crashCh := make(chan error, 1)
 	go func() {
-		crashCh <- worker.Run(cl, subID, role, parentID)
+		crashCh <- worker.Run(cl, subID, role, parentID, 0)
 		cl.Close() //nolint:errcheck
 	}()
 	return func() { cl.Close() }, crashCh, nil //nolint:staticcheck

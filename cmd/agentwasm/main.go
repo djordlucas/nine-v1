@@ -20,6 +20,7 @@ func main() {
 	agentID := fs.String("agent-id", "", "agent id this worker runs as (required)")
 	role := fs.String("role", "executor", "resolved leaf role")
 	parent := fs.String("parent", "", "spawning session's agent id (owns approval gates)")
+	pid := fs.Int("pid", 0, "runner process id (wasip2 has no os.Getpid; the runner forwards its own)")
 	_ = fs.Parse(os.Args[1:])
 	if *agentID == "" {
 		fmt.Fprintln(os.Stderr, "agentwasm: --agent-id is required — this module is spawned by the daemon via the wasm-runner, not run directly")
@@ -27,7 +28,7 @@ func main() {
 	}
 	cl := protocol.ConnectIO(os.Stdin, os.Stdout)
 	defer cl.Close() //nolint:errcheck
-	if err := worker.Run(cl, *agentID, *role, *parent); err != nil {
+	if err := worker.Run(cl, *agentID, *role, *parent, *pid); err != nil {
 		fmt.Fprintln(os.Stderr, "agentwasm:", err)
 		os.Exit(1)
 	}

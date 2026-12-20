@@ -56,6 +56,12 @@ textarea.code {
   margin: 0;
 }
 
+/* Source viewer and run output: full-width, taller, no wrap so code lines stay aligned. */
+.source {
+  max-height: 480px;
+  white-space: pre;
+}
+
 .versions {
   list-style: none;
   margin: 0;

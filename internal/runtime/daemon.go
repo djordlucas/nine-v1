@@ -213,6 +213,9 @@ type Daemon struct {
 	// configView is the configuration for the operator to read
 	// (ConfigureConfigView); "" when none was given.
 	configView string
+	// wasmToolMaxMemoryMB is the linear-memory cap for the operator's sandboxed
+	// tool test-runs (ConfigureWasmTools); 0 = runner default.
+	wasmToolMaxMemoryMB int64
 
 	// procs is the process store (see ConfigureProcesses); procWake asks the
 	// process runner for a pass now. Both nil on a daemon with no processes.
@@ -752,6 +755,8 @@ func (d *Daemon) dispatch(ctx context.Context, conn net.Conn, enc *json.Encoder,
 		d.handleToolVersions(enc, r.Tool)
 	case protocol.ToolRestoreReq:
 		d.handleToolRestore(enc, r.Tool, r.Version)
+	case protocol.WasmToolsReq:
+		d.handleWasmTools(ctx, enc, r)
 
 	case protocol.ListNotificationsReq:
 		d.handleListNotifications(enc, r.All)
@@ -992,6 +997,10 @@ func (d *Daemon) ConfigureDatabase(db *sqldb.DB) { d.database = db }
 // ConfigureConfigView gives the daemon its configuration as the operator may
 // see it: TOML with credentials hidden (config.Config.RedactedTOML).
 func (d *Daemon) ConfigureConfigView(toml string) { d.configView = toml }
+
+// ConfigureWasmTools sets the memory cap for operator sandboxed tool test-runs
+// (adr/wasm-agent-tools.md §6); mirrors [agents].max_memory_mb.
+func (d *Daemon) ConfigureWasmTools(maxMemoryMB int64) { d.wasmToolMaxMemoryMB = maxMemoryMB }
 
 // ConfigureModel names the LLM the daemon calls, for its status.
 func (d *Daemon) ConfigureModel(provider, model string) {

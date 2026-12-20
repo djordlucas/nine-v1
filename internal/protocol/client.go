@@ -551,6 +551,22 @@ func (c *Client) ShowProcess(id string, n int) (ProcessInfo, error) {
 
 // DeleteTool deletes a tool Nine wrote and returns the daemon's outcome. A
 // shipped, operator-installed or unknown tool is refused with the reason.
+// WasmTools sends one wasm_tools op (list|get|source|run|revoke) to the daemon
+// and returns the reply text (JSON for the read ops) (adr/wasm-agent-tools.md §6).
+func (c *Client) WasmTools(op, hash, input string) (string, error) {
+	if err := c.send(NewWasmToolsMsg(op, hash, input)); err != nil {
+		return "", err
+	}
+	reply, err := c.recv()
+	if err != nil {
+		return "", err
+	}
+	if err := expectReply(reply, TypeWasmTools); err != nil {
+		return "", err
+	}
+	return reply.Text, nil
+}
+
 func (c *Client) DeleteTool(name string) (string, error) {
 	if err := c.send(NewToolDeleteMsg(name)); err != nil {
 		return "", err

@@ -117,6 +117,9 @@ type AgentBuilderConfig struct {
 	// It returns a requester per agent rather than taking an agentID, so the
 	// closure carries the asking session and the handler cannot name another.
 	RequestCapability  func(agentID string) agent.CapabilityRequester
+	// Capabilities is the live grant surface (adr/capability-grants.md); wasm
+	// tool→tool calls are gated against it per call (adr/wasm-agent-tools.md §5).
+	Capabilities       *CapabilityService
 	Sup                *Supervisor
 	TaskTimeoutSeconds int // default 1800 (30 min) when 0
 
@@ -199,6 +202,9 @@ type AgentBuilder struct {
 	// sink journals each delegated sub-agent's own execution trajectory under its
 	// ID, so `nine trace --sub-agents` can nest it beneath the parent. nil = off.
 	sink EventSink
+	// runners supervises the agent wasm-runner children — one runner process per
+	// agent, a supervision loop over the set (adr/wasm-agent-tools.md P2).
+	runners *runnerSupervisor
 
 	subAgentMu      sync.RWMutex
 	activeSubAgents []protocol.SubAgentInfo
@@ -254,7 +260,7 @@ func NewAgentBuilder(cfg AgentBuilderConfig) *AgentBuilder {
 	if cfg.Loop.Memory != nil {
 		rs = cfg.Loop.Memory
 	}
-	f := &AgentBuilder{cfg: cfg, roles: NewRoleRegistry(rs, cfg.DefaultLeafRole), calibration: ninectx.NewCalibration()}
+	f := &AgentBuilder{cfg: cfg, roles: NewRoleRegistry(rs, cfg.DefaultLeafRole), calibration: ninectx.NewCalibration(), runners: newRunnerSupervisor()}
 	f.queuePtr.Store(cfg.InitialQueue)
 	return f
 }
@@ -627,6 +633,27 @@ func (f *AgentBuilder) build(agentID string, role Role, depthGuard int, gate gat
 	// execution goes through the wasm-runner, never the daemon process.
 	if len(filterByRole([]string{agent.GoRunToolName}, role)) > 0 {
 		agent.RegisterGoRun(d, goCompileViaToolset(lc.Mgr), runWasmOneshot)
+	}
+
+	// wasm_run (adr/wasm-agent-tools.md P0): the general front — write source
+	// (compile via go-toolset, push to tools:/toolsrc:) or run a stored hash,
+	// in a per-call wasm-runner child, with tool→tool calls bridged back through
+	// this dispatcher under the caller's grants and every run journaled.
+	if len(filterByRole([]string{agent.WasmRunToolName}, role)) > 0 {
+		// The tools namespace is SHARED across agents (adr/wasm-agent-tools.md
+		// §9.3: any agent can pull from it), so it lives in the registry store
+		// (f.cfg.Loop.Memory), not the per-agent store lc.Memory was just
+		// swapped to — otherwise the operator surface would read a different
+		// store than the one the tool was pushed to.
+		store := f.cfg.Loop.Memory
+		maxMem := f.cfg.WorkerMaxMemoryMB
+		roleAllow := []string{"gap_report"}
+		if !role.AllTools {
+			roleAllow = append(roleAllow, role.Tools...)
+		}
+		agent.RegisterWasmRun(d, wasmRunDeps(store, f.cfg.Capabilities, goCompileViaToolset(lc.Mgr), maxMem, journalToolRun(store)), func(ctx context.Context) (string, []string) {
+			return agentID, roleAllow
+		})
 	}
 
 	// A deferred or hybrid loop's tool_search is the load path for its indexed

@@ -17,6 +17,21 @@ import { Json } from '../components/Json';
 import { Icon } from '../components/Icon';
 
 type Plugin = Schemas['PluginInfo'];
+type GeneratedTool = Schemas['GeneratedToolMeta'];
+
+/** Route for one generated Wasm tool's detail: the hash rides in the name slot. */
+function wasmPath(hash: string): string {
+  return `/builder/tools/wasm:${encodeURIComponent(hash)}`;
+}
+
+/** The hash when the name slot carries a generated Wasm tool, else undefined. */
+function wasmHashOf(name: string | undefined): string | undefined {
+  return name?.startsWith('wasm:') ? decodeURIComponent(name.slice(5)) : undefined;
+}
+
+async function loadGeneratedTools(): Promise<GeneratedTool[]> {
+  return (await get(api.GET('/wasm-tools'), 'the generated tools')).data;
+}
 
 /**
  * The tool roster with provenance and dependencies, one tool's detail with a
@@ -35,15 +50,19 @@ async function loadTools(): Promise<Tool[]> {
 export function ToolsView({ name }: { name?: string }) {
   const [reloads, setReloads] = useState(0);
   const { data, error } = useLive(loadTools, [], reloads);
+  const { data: generated, error: genError } = useLive(loadGeneratedTools, [], reloads);
+  const wasmHash = wasmHashOf(name);
   return (
     <Split name="tools" noun="tools" open={!!name}>
-      <ToolList tools={data} error={error} current={name} onReloaded={() => setReloads((n) => n + 1)} />
+      <ToolList tools={data} error={error} generated={generated ?? null} genError={genError} current={name} onReloaded={() => setReloads((n) => n + 1)} />
       <section class={split.pane} aria-label="Tool">
-        {name ? (
+        {wasmHash ? (
+          <GeneratedToolDetail key={wasmHash} hash={wasmHash} onChanged={() => setReloads((n) => n + 1)} />
+        ) : name ? (
           <ToolDetail key={name} name={name} onChanged={() => setReloads((n) => n + 1)} />
         ) : (
           <Blank title="Tools">
-            The roster of what running agents can call, with provenance and dependencies. Pick one to inspect it, call it directly, or see its versions.
+            The roster of what running agents can call, with provenance and dependencies — plus the Wasm tools agents generated themselves. Pick one to inspect it, call it directly, or see its versions.
           </Blank>
         )}
       </section>
@@ -51,7 +70,7 @@ export function ToolsView({ name }: { name?: string }) {
   );
 }
 
-function ToolList(props: { tools: Tool[] | null; error: string | null; current?: string; onReloaded: () => void }) {
+function ToolList(props: { tools: Tool[] | null; error: string | null; generated: GeneratedTool[] | null; genError: string | null; current?: string; onReloaded: () => void }) {
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<string | null>(null);
@@ -110,6 +129,42 @@ function ToolList(props: { tools: Tool[] | null; error: string | null; current?:
           </ul>
         </div>
       ))}
+      <div class={styles.group}>
+        <h2 class={split.heading}>
+          <span>Generated (Wasm)</span>
+          <span>{props.generated?.length ?? 0}</span>
+        </h2>
+        {props.genError && <p class="error">{props.genError}</p>}
+        {!props.generated && !props.genError && <Loading />}
+        {props.generated && props.generated.length === 0 && <p class="empty">No agent has generated a Wasm tool yet.</p>}
+        {props.generated && (
+          <ul>
+            {props.generated
+              .filter((g) => {
+                const f = filter.trim().toLowerCase();
+                return !f || g.hash.toLowerCase().includes(f) || (g.author ?? '').toLowerCase().includes(f);
+              })
+              .map((g) => (
+                <li key={g.hash}>
+                  <a href={wasmPath(g.hash)} class={split.row} aria-current={`wasm:${g.hash}` === props.current ? 'page' : undefined}>
+                    {g.revoked ? (
+                      <span class={`${detail.badge} ${detail.failing}`}>revoked</span>
+                    ) : (
+                      <span class={detail.badge}>{g.format}</span>
+                    )}
+                    <span class={styles.wide}>
+                      <code>{g.hash.slice(0, 12)}…</code>
+                    </span>
+                    <span class={split.meta}>
+                      {g.runs} run{g.runs === 1 ? '' : 's'}
+                      {g.author ? ` · ${g.author}` : ''}
+                    </span>
+                  </a>
+                </li>
+              ))}
+          </ul>
+        )}
+      </div>
     </nav>
   );
 }
@@ -289,6 +344,137 @@ function Call({ name, schema, sandboxed }: { name: string; schema: unknown; sand
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * One agent-generated Wasm tool (adr/wasm-agent-tools.md §6): metadata, the Go
+ * source it was compiled from, a sandboxed test-run, and revoke.
+ */
+function GeneratedToolDetail({ hash, onChanged }: { hash: string; onChanged: () => void }) {
+  const [reloads, setReloads] = useState(0);
+  const { data: meta, error } = useLive(
+    async () => {
+      const { data, error: e, response } = await api.GET('/wasm-tools/{hash}', { params: { path: { hash } } });
+      if (response.status === 404) return null;
+      if (!data) throw new Error(errorMessage(e, 'Could not load the tool.'));
+      return data;
+    },
+    [],
+    reloads,
+  );
+  const { data: src } = useLive(async () => get(api.GET('/wasm-tools/{hash}/source', { params: { path: { hash } } }), 'its source'), [], reloads);
+  const [outcome, setOutcome] = useState<{ ok: boolean; text: string } | null>(null);
+  const [input, setInput] = useState('{}');
+  const [run, setRun] = useState<{ busy: boolean; ok: boolean; text: string } | null>(null);
+
+  if (error) return <p class="card error">{error}</p>;
+  if (meta === null) return <p class="empty">No generated tool {hash.slice(0, 12)}…. It may have been revoked or never stored.</p>;
+  if (!meta) return <Loading />;
+
+  const revoke = async () => {
+    if (!(await ask({ title: `Revoke ${hash.slice(0, 12)}…?`, message: 'The tool is tombstoned: it stays stored but can no longer be pulled or run.', confirm: 'Revoke', danger: true }))) return;
+    const { data, error: e } = await api.POST('/wasm-tools/{hash}/revoke', { params: { path: { hash } } });
+    if (data) {
+      onChanged();
+      setReloads((n) => n + 1);
+      return;
+    }
+    setOutcome({ ok: false, text: errorMessage(e, 'Could not revoke the tool.') });
+  };
+
+  const runTool = async (e: Event) => {
+    e.preventDefault();
+    setRun({ busy: true, ok: true, text: '' });
+    const { data, error: e2 } = await api.POST('/wasm-tools/{hash}/run', { params: { path: { hash } }, body: { input } });
+    setRun(data ? { busy: false, ok: true, text: data.output } : { busy: false, ok: false, text: errorMessage(e2, 'The run failed.') });
+    onChanged();
+  };
+
+  return (
+    <article class={`card ${detail.detail}`}>
+      <header class={detail.head}>
+        <a class={detail.back} href="/builder/tools" aria-label="All tools">
+          ‹
+        </a>
+        <div class={detail.title}>
+          <h2>
+            <code>{meta.hash.slice(0, 12)}…</code>
+          </h2>
+          <span class="muted">Generated Wasm tool{meta.revoked ? ' · revoked' : ''}</span>
+        </div>
+        {!meta.revoked && (
+          <div class={detail.actions}>
+            <button type="button" class={`${detail.action} ${detail.iconAction} ${detail.danger}`} onClick={() => void revoke()} aria-label="Revoke" title="Revoke this tool">
+              <Icon name="trash" size={16} />
+            </button>
+          </div>
+        )}
+      </header>
+      {outcome && (
+        <p class={outcome.ok ? detail.notice : 'error'} role="status">
+          {outcome.text}
+        </p>
+      )}
+      {meta.revoked && (
+        <p class={detail.notice} role="status">
+          Revoked: the entry is tombstoned and can no longer be pulled or run.
+        </p>
+      )}
+
+      <dl class={detail.facts}>
+        <dt>Hash</dt>
+        <dd>
+          <code>{meta.hash}</code>
+        </dd>
+        <dt>Format</dt>
+        <dd>{meta.format}</dd>
+        <dt>Size</dt>
+        <dd>{meta.size} bytes</dd>
+        <dt>Author</dt>
+        <dd>{meta.author || 'unknown'}</dd>
+        <dt>Created</dt>
+        <dd>{new Date(meta.created_at).toLocaleString()}</dd>
+        <dt>Runs</dt>
+        <dd>{meta.runs}</dd>
+      </dl>
+
+      {src && (
+        <details class={detail.section} open>
+          <summary>Source</summary>
+          <pre class={`${styles.code} ${styles.source}`}>{src.source}</pre>
+        </details>
+      )}
+
+      {!meta.revoked && (
+        <section class={detail.section} aria-labelledby="wasm-run-h">
+          <h3 id="wasm-run-h">Run test</h3>
+          <p class="muted">Runs the tool once in a sandboxed wasm-runner, as the operator. Tool→tool calls are limited to a read-only set and your live grants; the run is journaled.</p>
+          <form class={styles.call} onSubmit={(e) => void runTool(e)}>
+            <Area
+              class={`input ${styles.code}`}
+              rows={3}
+              max={360}
+              aria-label="Run input as JSON"
+              spellcheck={false}
+              value={input}
+              onInput={(e) => setInput(e.currentTarget.value)}
+            />
+            <div class={styles.callRow}>
+              <button type="submit" class="button" disabled={run?.busy}>
+                {run?.busy ? 'Running…' : 'Run'}
+              </button>
+            </div>
+          </form>
+          {run && !run.busy && (
+            <div role="status" class={styles.result}>
+              <p class={run.ok ? 'muted' : 'error'}>{run.ok ? 'Returned' : 'Failed'}</p>
+              {run.text && <pre class={`${styles.code} ${styles.source}`}>{run.text}</pre>}
+            </div>
+          )}
+        </section>
+      )}
+    </article>
   );
 }
 
