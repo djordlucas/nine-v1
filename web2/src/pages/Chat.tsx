@@ -569,6 +569,58 @@ function CopyMd({ text, what }: { text: string; what: string }) {
   );
 }
 
+/**
+ * The operator's message: the accent bubble. Clicking it opens a small
+ * details box holding the copy-as-Markdown button, like Nine's replies.
+ */
+function UserItem({ item }: { item: Extract<Item, { kind: 'user' }> }) {
+  const [open, setOpen] = useState(false);
+  const onBubbleClick = (e: MouseEvent) => {
+    if ((e.target as HTMLElement).closest('a,button,input,textarea,summary,select')) return;
+    setOpen((o) => !o);
+  };
+  const onBubbleKey = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setOpen((o) => !o);
+    }
+  };
+  return (
+    <div class={styles.userRow} data-open={open || undefined}>
+      <div class={styles.userMain}>
+        <div class={styles.replyMeta}>
+          <strong>You</strong>
+          {item.ts && (
+            <time class={styles.ts} dateTime={item.ts} title={new Date(item.ts).toLocaleString()}>
+              {ago(item.ts)}
+            </time>
+          )}
+        </div>
+        <div
+          class={styles.bubble}
+          data-pending={item.pending || undefined}
+          role="button"
+          tabIndex={0}
+          aria-expanded={open}
+          aria-label={open ? 'Hide the message details' : 'Show the message details'}
+          title="Click to open the message details"
+          onClick={onBubbleClick}
+          onKeyDown={onBubbleKey}
+        >
+          {item.text}
+        </div>
+        {open && (
+          <div class={styles.turnBox}>
+            <div class={styles.turnTools}>
+              <CopyMd text={item.text} what="your message" />
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ItemView({
   item,
   id,
@@ -586,26 +638,7 @@ function ItemView({
 }) {
   switch (item.kind) {
     case 'user':
-      return (
-        <div class={styles.userRow}>
-          <div class={styles.userMain}>
-            <div class={styles.replyMeta}>
-              <strong>You</strong>
-              {item.ts && (
-                <time class={styles.ts} dateTime={item.ts} title={new Date(item.ts).toLocaleString()}>
-                  {ago(item.ts)}
-                </time>
-              )}
-            </div>
-            <div class={styles.bubble} data-pending={item.pending || undefined}>
-              {item.text}
-            </div>
-          </div>
-          <div class={styles.side}>
-            <CopyMd text={item.text} what="your message" />
-          </div>
-        </div>
-      );
+      return <UserItem item={item} />;
     case 'reply': {
       const hasTurn = item.turn !== undefined;
       const open = hasTurn && opened.has(item.turn!);
@@ -992,7 +1025,7 @@ function Composer({
             title={think ? 'Think: on for the next message' : 'Think: reason before answering the next message'}
             onClick={() => setThink(!think)}
           >
-            Think
+            <Icon name="brain" size={16} /> Think
           </button>
           {planMode && <PlanButton id={id} mode={planMode} onChange={onPlanMode} onError={setError} />}
           <button type="submit" class={`button ${styles.actionBtn} ${styles.send}`} disabled={!text.trim() && attachments.length === 0}>
@@ -1045,7 +1078,7 @@ function PlanButton(props: { id: string; mode: string; onChange: (mode: string) 
       title={`${PLAN_HELP[props.mode] ?? `Plan: ${props.mode}`}. Click for ${next}.`}
       onClick={() => void change()}
     >
-      Plan
+      <Icon name="plan" size={16} /> Plan
     </button>
   );
 }

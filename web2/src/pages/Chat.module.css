@@ -1366,3 +1366,18 @@
   outline-offset: 2px;
   border-radius: 0;
 }
+
+/* The operator's bubble is clickable too: same affordances as Nine's. */
+.bubble[role='button'] {
+  cursor: pointer;
+}
+
+.bubble[role='button']:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.userRow[data-open] .bubble {
+  border-color: var(--ink);
+  box-shadow: 3px 3px 0 var(--accent);
+}

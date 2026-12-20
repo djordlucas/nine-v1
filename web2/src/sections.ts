@@ -33,6 +33,8 @@ export type IconName =
   | 'pencil'
   | 'link'
   | 'send'
+  | 'brain'
+  | 'plan'
   | 'dashboard'
   | 'chat'
   | 'process'
