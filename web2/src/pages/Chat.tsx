@@ -934,13 +934,8 @@ function Composer({
           class={styles.input}
           rows={1}
           aria-label="Message"
-          placeholder={
-            busy
-              ? 'A message now waits for the turn to finish'
-              : enterSends()
-                ? 'Message — Enter sends, Shift+Enter for a new line'
-                : 'Message'
-          }
+          placeholder={busy ? 'A message now waits for the turn to finish' : 'Message — Enter sends'}
+          title={enterSends() ? 'Enter sends, Shift+Enter for a new line' : undefined}
           value={text}
           onInput={(e) => {
             setText((e.target as HTMLTextAreaElement).value);
