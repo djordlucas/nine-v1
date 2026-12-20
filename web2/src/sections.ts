@@ -36,6 +36,7 @@ export type IconName =
   | 'brain'
   | 'plan'
   | 'bell'
+  | 'chevronDown'
   | 'shield'
   | 'help'
   | 'dashboard'

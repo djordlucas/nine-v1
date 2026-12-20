@@ -23,7 +23,9 @@ export function FilterBar<V extends string>({
   onChange,
   optionsLabel,
   actions,
+  optionsLayout,
 }: {
+  optionsLayout?: 'segment' | 'dropdown';
   actions?: ComponentChildren;
   search: string;
   onSearch: (v: string) => void;
@@ -55,21 +57,40 @@ export function FilterBar<V extends string>({
       </div>
       {actions && <div class={styles.actions}>{actions}</div>}
       </div>
-      <div class={styles.segment} role="group" aria-label={optionsLabel}>
-        {options.map((o, i) => (
-          <button
-            key={o.value}
-            type="button"
-            class={styles.option}
-            style={i > 0 ? { marginLeft: '-2px' } : undefined}
-            aria-pressed={value === o.value}
-            onClick={() => onChange(o.value)}
+      {optionsLayout === 'dropdown' ? (
+        <div class={styles.selectWrap}>
+          <select
+            class={styles.select}
+            aria-label={optionsLabel}
+            value={value}
+            onChange={(e) => onChange(e.currentTarget.value as V)}
           >
-            {o.label}
-            {o.count !== undefined && <span class={styles.count}>{o.count}</span>}
-          </button>
-        ))}
-      </div>
+            {options.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+                {o.count !== undefined ? ` · ${o.count}` : ''}
+              </option>
+            ))}
+          </select>
+          <Icon name="chevronDown" size={14} />
+        </div>
+      ) : (
+        <div class={styles.segment} role="group" aria-label={optionsLabel}>
+          {options.map((o, i) => (
+            <button
+              key={o.value}
+              type="button"
+              class={styles.option}
+              style={i > 0 ? { marginLeft: '-2px' } : undefined}
+              aria-pressed={value === o.value}
+              onClick={() => onChange(o.value)}
+            >
+              {o.label}
+              {o.count !== undefined && <span class={styles.count}>{o.count}</span>}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

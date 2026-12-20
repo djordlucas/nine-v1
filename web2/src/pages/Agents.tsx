@@ -480,6 +480,7 @@ function Roster({
           value={chip}
           onChange={setChip}
           optionsLabel="Filter by type"
+          optionsLayout="dropdown"
           actions={
             <button type="button" class="button buttonCompact" onClick={() => { setAgentPick(null); setPicking(true); }} disabled={busy}>
               Run agent

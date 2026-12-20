@@ -121,3 +121,41 @@
   flex: 1;
   min-width: 0;
 }
+
+/* Dropdown layout for the options: a full-width select that always respects
+   the list's width, with a chevron at its right edge. */
+.selectWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.selectWrap > svg {
+  position: absolute;
+  right: var(--space-3);
+  color: var(--text-2);
+  pointer-events: none;
+}
+
+.select {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 32px 0 var(--space-3);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.select:focus {
+  border-color: var(--accent);
+  box-shadow: 3px 3px 0 var(--accent);
+  outline: none;
+}
