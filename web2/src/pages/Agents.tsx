@@ -525,7 +525,7 @@ function Roster({
           search={filter}
           onSearch={setFilter}
           searchLabel="Filter agents"
-          searchPlaceholder="Filter by name, id, task…"
+          searchPlaceholder=""
           options={chips.map(([v, label]) => ({ value: v, label, count: chipCounts.get(v) ?? 0 }))}
           value={chip}
           onChange={setChip}
