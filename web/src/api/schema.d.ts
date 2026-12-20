@@ -2970,6 +2970,8 @@ export interface components {
         RunGeneratedToolResponse: {
             hash: string;
             output: string;
+            /** @description true when output was capped at the server (64 KB) */
+            truncated?: boolean;
         };
         /** @description Confirmation that a tool was tombstoned. */
         RevokeGeneratedToolResponse: {

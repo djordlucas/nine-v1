@@ -87,7 +87,16 @@ func (d *Daemon) handleWasmTools(ctx context.Context, enc *json.Encoder, r proto
 			fail(err)
 			return
 		}
-		reply(map[string]any{"hash": r.Hash, "output": out})
+		// The model-facing path spills over-cap output via the dispatcher
+		// (adr/tool-output-spill.md); the operator JSON reply is capped inline
+		// so one chatty tool cannot balloon the response.
+		const maxRunReply = 64 * 1024
+		truncated := false
+		if len(out) > maxRunReply {
+			out = out[:maxRunReply]
+			truncated = true
+		}
+		reply(map[string]any{"hash": r.Hash, "output": out, "truncated": truncated})
 	default:
 		fail(fmt.Errorf("unknown wasm_tools op %q", r.Op))
 	}

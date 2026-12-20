@@ -46,6 +46,11 @@ func wasmRunDeps(store *memory.Store, caps *CapabilityService, compile agent.GoC
 			if run.Check == nil && caps != nil {
 				run.Check = grantChecker(caps)
 			}
+			run.OnJournal = func(payload any) {
+				if journal != nil {
+					journal(run.Caller, "tool_event", payload)
+				}
+			}
 			out, err := runWasmTool(ctx, store, run, maxMemoryMB)
 			if journal != nil {
 				journal(run.Caller, "tool_run", map[string]any{
@@ -147,7 +152,13 @@ func runWasmTool(ctx context.Context, store *memory.Store, run agent.WasmToolRun
 		reply := toolCallReply{ID: req.ID}
 		if !callGranted(run, req.Call.Name) {
 			reply.Error = fmt.Sprintf("call %q is outside the caller's grants", req.Call.Name)
-			slog.Warn("wasm tool call refused", "tool", run.Hash[:8], "call", req.Call.Name, "caller", run.Caller)
+			slog.Warn("wasm tool call refused", "tool", shortToolHash(run.Hash), "call", req.Call.Name, "caller", run.Caller)
+			// ADR §10: a refused call is journaled, not just logged.
+			if run.OnJournal != nil {
+				run.OnJournal(map[string]any{
+					"type": "tool_call_refused", "tool": run.Hash, "call": req.Call.Name, "caller": run.Caller,
+				})
+			}
 		} else if run.OnCall == nil {
 			reply.Error = "no dispatcher bound for tool calls"
 		} else {
@@ -171,6 +182,14 @@ func runWasmTool(ctx context.Context, store *memory.Store, run agent.WasmToolRun
 		return out.String(), fmt.Errorf("wasm-runner: %v: %s", waitErr, strings.TrimSpace(stderr.String()))
 	}
 	return out.String(), nil
+}
+
+// shortToolHash renders a hash for logs without panicking on short input.
+func shortToolHash(h string) string {
+	if len(h) <= 12 {
+		return h
+	}
+	return h[:12]
 }
 
 // allowedCall reports whether a tool→tool call is within the caller's grants:

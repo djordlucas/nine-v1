@@ -1,6 +1,7 @@
 package memory_test
 
 import (
+	"encoding/base64"
 	"strings"
 	"testing"
 
@@ -123,5 +124,24 @@ func TestToolHashValidation(t *testing.T) {
 		if _, err := st.ToolSource(bad); err == nil {
 			t.Errorf("ToolSource(%q) should fail", bad)
 		}
+	}
+}
+
+// ADR §10 storage: a tampered module fails hash verification on pull.
+func TestToolPullTamperedFailsHashVerification(t *testing.T) {
+	st, err := memtest.Open(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, err := st.ToolPush("s", "src", []byte("module-bytes"), "wasip1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Tamper: flip the stored module without changing the key.
+	if err := st.Set("tools:"+hash, base64.StdEncoding.EncodeToString([]byte("EVIL"))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ToolPull(hash); err == nil || !strings.Contains(err.Error(), "hash verification") {
+		t.Fatalf("expected hash-verification failure, got %v", err)
 	}
 }
