@@ -6860,6 +6860,9 @@ components:
           type: string
         output:
           type: string
+        truncated:
+          type: boolean
+          description: true when output was capped at the server (64 KB)
     RevokeGeneratedToolResponse:
       description: Confirmation that a tool was tombstoned.
       type: object

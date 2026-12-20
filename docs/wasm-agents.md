@@ -67,3 +67,17 @@ The gated `go_run` tool lets a model write a Go program, compile it to a wasm mo
 run it inside the runner (`--oneshot` mode, inherited stdio, exit code propagated).
 Compilation is delegated to an optional **go-toolset MCP plugin**, so no Go toolchain
 ships in the nine image. Enable it like any gated tool per role.
+
+## wasm_run — agent-generated tools
+
+`wasm_run` (adr/wasm-agent-tools.md) generalizes `go_run` into a tool-authoring front: a
+model writes Go source, the daemon compiles it via the go-toolset plugin, stores the
+module and source hash-addressed (`tools:<hash>` / `toolsrc:<hash>`) in the shared
+registry store, and runs it in a per-call wasm-runner child in `--tool` mode. Inside the
+module, NDJSON lines on stdout are tool→tool calls bridged back to the daemon's
+dispatcher, each checked against the caller's allowlist and live capability grants and
+journaled when refused. Every run is journaled as `tool_run` with provenance
+`tool:<hash>#run`; revocation is a tombstone. The operator surface (list / inspect /
+source / sandboxed run / revoke) is the `wasm_tools` daemon verb and the `/wasm-tools`
+REST endpoints, shown in the web UI under Builder › Tools › Generated (Wasm). The
+built-in `wasm-tools` skill teaches models the flow.

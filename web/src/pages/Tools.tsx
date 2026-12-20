@@ -1,7 +1,8 @@
 import { useRef, useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { api, errorMessage, get, type Schemas } from '../api/client';
-import { duration } from '../format';
+import { ago, bytes, duration } from '../format';
+import { copyText } from '../clipboard';
 import { useLive } from '../live';
 import { argsTemplate, groupTools, kindLabels, parseArgs, type Tool } from '../tools';
 import { Toggle } from '../components/Toggle';
@@ -156,8 +157,8 @@ function ToolList(props: { tools: Tool[] | null; error: string | null; generated
                       <code>{g.hash.slice(0, 12)}…</code>
                     </span>
                     <span class={split.meta}>
-                      {g.runs} run{g.runs === 1 ? '' : 's'}
-                      {g.author ? ` · ${g.author}` : ''}
+                      {g.runs} run{g.runs === 1 ? '' : 's'} · {bytes(g.size)}
+                      {g.author ? ` · ${g.author}` : ''} · {ago(g.created_at)}
                     </span>
                   </a>
                 </li>
@@ -347,6 +348,22 @@ function Call({ name, schema, sandboxed }: { name: string; schema: unknown; sand
   );
 }
 
+/** Copy button for a full tool hash (the list shows only the short form). */
+function CopyHashButton({ hash }: { hash: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    if (await copyText(hash)) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    }
+  };
+  return (
+    <button type="button" class={`${detail.action} ${detail.iconAction}`} onClick={() => void copy()} aria-label="Copy hash" title={copied ? 'Copied' : 'Copy full hash'}>
+      <Icon name='link' size={16} />
+    </button>
+  );
+}
+
 /**
  * One agent-generated Wasm tool (adr/wasm-agent-tools.md §6): metadata, the Go
  * source it was compiled from, a sandboxed test-run, and revoke.
@@ -366,7 +383,7 @@ function GeneratedToolDetail({ hash, onChanged }: { hash: string; onChanged: () 
   const { data: src } = useLive(async () => get(api.GET('/wasm-tools/{hash}/source', { params: { path: { hash } } }), 'its source'), [], reloads);
   const [outcome, setOutcome] = useState<{ ok: boolean; text: string } | null>(null);
   const [input, setInput] = useState('{}');
-  const [run, setRun] = useState<{ busy: boolean; ok: boolean; text: string } | null>(null);
+  const [run, setRun] = useState<{ busy: boolean; ok: boolean; text: string; truncated?: boolean } | null>(null);
 
   if (error) return <p class="card error">{error}</p>;
   if (meta === null) return <p class="empty">No generated tool {hash.slice(0, 12)}…. It may have been revoked or never stored.</p>;
@@ -387,7 +404,7 @@ function GeneratedToolDetail({ hash, onChanged }: { hash: string; onChanged: () 
     e.preventDefault();
     setRun({ busy: true, ok: true, text: '' });
     const { data, error: e2 } = await api.POST('/wasm-tools/{hash}/run', { params: { path: { hash } }, body: { input } });
-    setRun(data ? { busy: false, ok: true, text: data.output } : { busy: false, ok: false, text: errorMessage(e2, 'The run failed.') });
+    setRun(data ? { busy: false, ok: true, text: data.output, truncated: data.truncated } : { busy: false, ok: false, text: errorMessage(e2, 'The run failed.') });
     onChanged();
   };
 
@@ -403,13 +420,14 @@ function GeneratedToolDetail({ hash, onChanged }: { hash: string; onChanged: () 
           </h2>
           <span class="muted">Generated Wasm tool{meta.revoked ? ' · revoked' : ''}</span>
         </div>
-        {!meta.revoked && (
-          <div class={detail.actions}>
+        <div class={detail.actions}>
+          <CopyHashButton hash={meta.hash} />
+          {!meta.revoked && (
             <button type="button" class={`${detail.action} ${detail.iconAction} ${detail.danger}`} onClick={() => void revoke()} aria-label="Revoke" title="Revoke this tool">
               <Icon name="trash" size={16} />
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </header>
       {outcome && (
         <p class={outcome.ok ? detail.notice : 'error'} role="status">
@@ -430,11 +448,13 @@ function GeneratedToolDetail({ hash, onChanged }: { hash: string; onChanged: () 
         <dt>Format</dt>
         <dd>{meta.format}</dd>
         <dt>Size</dt>
-        <dd>{meta.size} bytes</dd>
+        <dd>{bytes(meta.size)}</dd>
         <dt>Author</dt>
         <dd>{meta.author || 'unknown'}</dd>
         <dt>Created</dt>
-        <dd>{new Date(meta.created_at).toLocaleString()}</dd>
+        <dd>
+          {ago(meta.created_at)} ({new Date(meta.created_at).toLocaleString()})
+        </dd>
         <dt>Runs</dt>
         <dd>{meta.runs}</dd>
       </dl>
@@ -468,7 +488,10 @@ function GeneratedToolDetail({ hash, onChanged }: { hash: string; onChanged: () 
           </form>
           {run && !run.busy && (
             <div role="status" class={styles.result}>
-              <p class={run.ok ? 'muted' : 'error'}>{run.ok ? 'Returned' : 'Failed'}</p>
+              <p class={run.ok ? 'muted' : 'error'}>
+                {run.ok ? 'Returned' : 'Failed'}
+                {run.truncated ? ' (output capped at 64 KB server-side)' : ''}
+              </p>
               {run.text && <pre class={`${styles.code} ${styles.source}`}>{run.text}</pre>}
             </div>
           )}

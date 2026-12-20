@@ -237,6 +237,9 @@ func (f *AgentBuilder) spawnWasmWorker(sp WorkerSpawner, subID, role, parentID, 
 		return f.spawnWorkerHook(sp.SocketPath(), subID, role, parentID)
 	}
 	cmd := exec.Command(runnerBin, "--socket", sp.SocketPath(), "--agent-id", subID, "--role", role, "--parent", parentID) //nolint:gosec // operator-configured runner
+	// The agent module inherits the runner's env (WASI), so the child gets only
+	// the allowlisted vars — never the daemon's secrets (see wasm_tools.go).
+	cmd.Env = sanitizedRunnerEnv(nil)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, nil, err

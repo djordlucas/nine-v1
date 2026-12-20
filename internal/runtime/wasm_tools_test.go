@@ -91,3 +91,23 @@ func TestGrantCheckerLiveRows(t *testing.T) {
 		t.Fatal("network must be granted after the row lands")
 	}
 }
+
+// The runner child must never see daemon secrets: modules inherit the
+// runner's env, so the env is an allowlist, not a denylist.
+func TestSanitizedRunnerEnvDropsSecrets(t *testing.T) {
+	t.Setenv("NINE_LLM_API_KEY", "sk-secret")
+	t.Setenv("NINE_API_AUTH_TOKEN", "tok-secret")
+	t.Setenv("PATH", "/usr/bin")
+	t.Setenv("NINE_TOOL_INPUT", `{"n":1}`)
+	env := sanitizedRunnerEnv(map[string]string{"NINE_TOOL_INPUT": `{"n":2}`})
+	joined := strings.Join(env, "\n")
+	if strings.Contains(joined, "sk-secret") || strings.Contains(joined, "tok-secret") {
+		t.Fatalf("secrets leaked into runner env: %v", env)
+	}
+	if !strings.Contains(joined, "NINE_TOOL_INPUT="+`{"n":2}`) {
+		t.Fatalf("extra NINE_TOOL_INPUT should win: %v", env)
+	}
+	if !strings.Contains(joined, "PATH=/usr/bin") {
+		t.Fatalf("PATH should pass through: %v", env)
+	}
+}

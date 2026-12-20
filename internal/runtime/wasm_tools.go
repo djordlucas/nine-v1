@@ -12,7 +12,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"nine/internal/agent"
 	"nine/internal/memory"
@@ -46,6 +45,11 @@ func wasmRunDeps(store *memory.Store, caps *CapabilityService, compile agent.GoC
 		Run: func(ctx context.Context, run agent.WasmToolRun) (string, error) {
 			if run.Check == nil && caps != nil {
 				run.Check = grantChecker(caps)
+			}
+			run.OnJournal = func(payload any) {
+				if journal != nil {
+					journal(run.Caller, "tool_event", payload)
+				}
 			}
 			out, err := runWasmTool(ctx, store, run, maxMemoryMB)
 			if journal != nil {
@@ -110,6 +114,12 @@ func runWasmTool(ctx context.Context, store *memory.Store, run agent.WasmToolRun
 	}
 	defer ln.Close()
 
+	// Cap the tool input: it rides the handshake and the env, both of which
+	// should stay small.
+	const maxToolInput = 1 << 20
+	if len(run.Input) > maxToolInput {
+		return "", fmt.Errorf("tool input too large: %d bytes (cap %d)", len(run.Input), maxToolInput)
+	}
 	hs, _ := json.Marshal(map[string]any{
 		"module_b64":    base64.StdEncoding.EncodeToString(module),
 		"format":        "wasip1",
@@ -118,7 +128,7 @@ func runWasmTool(ctx context.Context, store *memory.Store, run agent.WasmToolRun
 	})
 	cmd := exec.CommandContext(ctx, runnerBin, "--socket", sockPath, "--tool") //nolint:gosec // Nine-resolved runner binary
 	cmd.Stdin = newLineReader(append(hs, '\n'))
-	cmd.Env = append(os.Environ(), "NINE_TOOL_INPUT="+run.Input)
+	cmd.Env = sanitizedRunnerEnv(map[string]string{"NINE_TOOL_INPUT": run.Input})
 	stderr := &strings.Builder{}
 	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
@@ -148,7 +158,13 @@ func runWasmTool(ctx context.Context, store *memory.Store, run agent.WasmToolRun
 		reply := toolCallReply{ID: req.ID}
 		if !callGranted(run, req.Call.Name) {
 			reply.Error = fmt.Sprintf("call %q is outside the caller's grants", req.Call.Name)
-			slog.Warn("wasm tool call refused", "tool", run.Hash[:8], "call", req.Call.Name, "caller", run.Caller)
+			slog.Warn("wasm tool call refused", "tool", shortToolHash(run.Hash), "call", req.Call.Name, "caller", run.Caller)
+			// ADR §10: a refused call is journaled, not just logged.
+			if run.OnJournal != nil {
+				run.OnJournal(map[string]any{
+					"type": "tool_call_refused", "tool": run.Hash, "call": req.Call.Name, "caller": run.Caller,
+				})
+			}
 		} else if run.OnCall == nil {
 			reply.Error = "no dispatcher bound for tool calls"
 		} else {
@@ -172,6 +188,47 @@ func runWasmTool(ctx context.Context, store *memory.Store, run agent.WasmToolRun
 		return out.String(), fmt.Errorf("wasm-runner: %v: %s", waitErr, strings.TrimSpace(stderr.String()))
 	}
 	return out.String(), nil
+}
+
+// runnerEnvAllowlist is what a wasm-runner child may see of the daemon's
+// environment. The runner speaks the daemon over a socket passed by flag, so
+// it needs almost nothing — and since modules inherit the runner's env (WASI
+// has no other channel), anything here is readable by untrusted model-written
+// code. Secrets (NINE_LLM_API_KEY, NINE_API_AUTH_TOKEN, …) must never be in
+// this list; an allowlist, not a denylist, so a new secret env var is safe by
+// default.
+var runnerEnvAllowlist = []string{
+	"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TZ",
+	"NINE_TOOL_INPUT",
+}
+
+// sanitizedRunnerEnv builds the runner child's environment: the allowlisted
+// vars from the daemon's env plus any extras (e.g. NINE_TOOL_INPUT for a tool
+// run). Everything else — credentials above all — is dropped.
+func sanitizedRunnerEnv(extras map[string]string) []string {
+	out := make([]string, 0, len(runnerEnvAllowlist)+len(extras))
+	seen := map[string]bool{}
+	// Extras first so they win over the inherited value (NINE_TOOL_INPUT).
+	for k, v := range extras {
+		out = append(out, k+"="+v)
+		seen[k] = true
+	}
+	for _, k := range runnerEnvAllowlist {
+		if !seen[k] {
+			if v, ok := os.LookupEnv(k); ok {
+				out = append(out, k+"="+v)
+			}
+		}
+	}
+	return out
+}
+
+// shortToolHash renders a hash for logs without panicking on short input.
+func shortToolHash(h string) string {
+	if len(h) <= 12 {
+		return h
+	}
+	return h[:12]
 }
 
 // allowedCall reports whether a tool→tool call is within the caller's grants:
@@ -254,4 +311,3 @@ func journalToolRun(store *memory.Store) func(agentID, typ string, payload any) 
 	}
 }
 
-var _ = time.Second
