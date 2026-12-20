@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strings"
 )
 
 // Agent-generated Wasm tools, stored hash-addressed and immutable in the KV
@@ -80,6 +79,9 @@ func (s *Store) ToolPush(author, source string, module []byte, format string) (s
 
 // ToolMetaGet returns the metadata for a hash, or false if absent.
 func (s *Store) ToolMetaGet(hash string) (ToolMeta, bool, error) {
+	if !validToolHash(hash) {
+		return ToolMeta{}, false, fmt.Errorf("bad tool hash %q", hash)
+	}
 	raw, ok, err := s.Get("toolmeta:" + hash)
 	if err != nil || !ok {
 		return ToolMeta{}, ok, err
@@ -126,6 +128,9 @@ func (s *Store) ToolPull(hash string) ([]byte, error) {
 
 // ToolSource returns the source for a hash (toolsrc:<hash>).
 func (s *Store) ToolSource(hash string) (string, error) {
+	if !validToolHash(hash) {
+		return "", fmt.Errorf("bad tool hash %q", hash)
+	}
 	src, ok, err := s.Get("toolsrc:" + hash)
 	if err != nil {
 		return "", err
@@ -163,6 +168,9 @@ func (s *Store) ToolList() ([]ToolMeta, error) {
 
 // ToolRevoke tombstones a tool: the hash is kept for audit and never reused.
 func (s *Store) ToolRevoke(hash string) error {
+	if !validToolHash(hash) {
+		return fmt.Errorf("bad tool hash %q", hash)
+	}
 	meta, ok, err := s.ToolMetaGet(hash)
 	if err != nil {
 		return err
@@ -190,9 +198,17 @@ func (s *Store) ToolRecordRun(hash string) {
 	}
 }
 
+// validToolHash accepts exactly what WasmToolHash produces: 64 lowercase hex
+// chars. Tightening beyond length/charset keeps a caller-controlled hash from
+// ever naming anything but a tools: entry.
 func validToolHash(hash string) bool {
 	if len(hash) != 64 {
 		return false
 	}
-	return !strings.ContainsAny(hash, ":/\\ ")
+	for _, c := range hash {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }

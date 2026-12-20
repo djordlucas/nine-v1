@@ -12,7 +12,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"nine/internal/agent"
 	"nine/internal/memory"
@@ -254,4 +253,3 @@ func journalToolRun(store *memory.Store) func(agentID, typ string, payload any) 
 	}
 }
 
-var _ = time.Second

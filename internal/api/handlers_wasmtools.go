@@ -76,6 +76,10 @@ func (s *Server) GetGeneratedTool(ctx context.Context, request apigen.GetGenerat
 	var meta apigen.GeneratedToolMeta
 	text, err := cl.WasmTools("get", request.Hash, "")
 	if err != nil {
+		if strings.Contains(err.Error(), "bad tool hash") {
+			return apigen.GetGeneratedTool400JSONResponse(
+				errorBody("invalid_request", err.Error(), nil)), nil
+		}
 		if strings.Contains(err.Error(), "no tool") {
 			return apigen.GetGeneratedTool404JSONResponse(
 				errorBody("not_found", err.Error(), nil)), nil
@@ -111,6 +115,10 @@ func (s *Server) GetGeneratedToolSource(ctx context.Context, request apigen.GetG
 	}
 	text, err := cl.WasmTools("source", request.Hash, "")
 	if err != nil {
+		if strings.Contains(err.Error(), "bad tool hash") {
+			return apigen.GetGeneratedToolSource400JSONResponse(
+				errorBody("invalid_request", err.Error(), nil)), nil
+		}
 		if strings.Contains(err.Error(), "no tool") {
 			return apigen.GetGeneratedToolSource404JSONResponse(
 				errorBody("not_found", err.Error(), nil)), nil
@@ -150,6 +158,10 @@ func (s *Server) RunGeneratedTool(ctx context.Context, request apigen.RunGenerat
 	}
 	text, err := cl.WasmTools("run", request.Hash, input)
 	if err != nil {
+		if strings.Contains(err.Error(), "bad tool hash") {
+			return apigen.RunGeneratedTool400JSONResponse(
+				errorBody("invalid_request", err.Error(), nil)), nil
+		}
 		if strings.Contains(err.Error(), "no tool") || strings.Contains(err.Error(), "revoked") {
 			return apigen.RunGeneratedTool404JSONResponse(
 				errorBody("not_found", err.Error(), nil)), nil
@@ -181,6 +193,10 @@ func (s *Server) RevokeGeneratedTool(ctx context.Context, request apigen.RevokeG
 
 	text, err := cl.WasmTools("revoke", request.Hash, "")
 	if err != nil {
+		if strings.Contains(err.Error(), "bad tool hash") {
+			return apigen.RevokeGeneratedTool400JSONResponse(
+				errorBody("invalid_request", err.Error(), nil)), nil
+		}
 		if strings.Contains(err.Error(), "no tool") {
 			return apigen.RevokeGeneratedTool404JSONResponse(
 				errorBody("not_found", err.Error(), nil)), nil

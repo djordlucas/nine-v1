@@ -104,3 +104,24 @@ func TestToolPushSizeCap(t *testing.T) {
 		t.Fatalf("expected size cap error")
 	}
 }
+
+func TestToolHashValidation(t *testing.T) {
+	st, err := memtest.Open(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"", "abc", "../etc", strings.Repeat("g", 64), "ABCDEF0123456789012345678901234567890123456789012345678901234"} {
+		if _, err := st.ToolPull(bad); err == nil {
+			t.Errorf("ToolPull(%q) should fail", bad)
+		}
+		if _, _, err := st.ToolMetaGet(bad); err == nil {
+			t.Errorf("ToolMetaGet(%q) should fail", bad)
+		}
+		if err := st.ToolRevoke(bad); err == nil {
+			t.Errorf("ToolRevoke(%q) should fail", bad)
+		}
+		if _, err := st.ToolSource(bad); err == nil {
+			t.Errorf("ToolSource(%q) should fail", bad)
+		}
+	}
+}
