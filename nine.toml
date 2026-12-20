@@ -133,6 +133,12 @@ bin = "./dist/bin"
 # name = "go-toolset"
 # command = "gotoolset"
 
+# ── Web UI ──────────────────────────────────────────────────────────────────
+# Which built-in web UI the API server serves at /. "v1" is the original app,
+# "v2" the brutalist redesign (web2/). Both ship in the binary; this only picks.
+# [webui]
+# ui = "v1"
+
 [memory]
 # SQLite database file holding all durable state. Created on first run, along
 # with its parent directory. Defaults to /data/nine.db when the container's

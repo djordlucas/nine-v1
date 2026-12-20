@@ -20,7 +20,7 @@ TINYGO   ?= tinygo
 VERSION  := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS  := -ldflags "-X main.Version=$(VERSION)"
 
-.PHONY: all dev build openapi openapi-check openapi-lint test test-v lint cover cover-html clean model up up-hot shell logs down destroy integration-test integration-test-short eval-replay eval-live eval-generate image image-test image-scan image-verify ci ci-test scan scan-fs lint-host webui webui-check webui-test webui-e2e
+.PHONY: all dev build openapi openapi-check openapi-lint test test-v lint cover cover-html clean model up up-hot shell logs down destroy integration-test integration-test-short eval-replay eval-live eval-generate image image-test image-scan image-verify ci ci-test scan scan-fs lint-host webui webui-check webui-test webui-e2e webui2 webui2-check webui2-test
 
 dev: build
 
@@ -94,6 +94,7 @@ openapi-lint:
 # pinned, because the drift check compares bytes.
 NODE_IMAGE := node:24.21.0-bookworm-slim
 WEB_RUN    := docker run --rm -v $(PWD):/src -w /src/web -e npm_config_update_notifier=false $(NODE_IMAGE)
+WEB2_RUN   := docker run --rm -v $(PWD):/src -w /src/web2 -e npm_config_update_notifier=false $(NODE_IMAGE)
 
 # Regenerates web/src/api/schema.d.ts from the OpenAPI document, typechecks and
 # builds.
@@ -109,6 +110,23 @@ webui-check: webui
 		git status --short -- internal/webui/dist web/src/api/schema.d.ts; \
 		echo ""; \
 		echo "internal/webui/dist is stale — run 'make webui' and commit the result."; \
+		exit 1; \
+	}
+
+# web2/ builds UI v2 into internal/webui2/dist (embedded by internal/webui2,
+# served when [webui] ui = "v2"). Same pinned Node image as web/.
+webui2:
+	$(WEB2_RUN) sh -c 'npm ci --no-fund --no-audit && npm run -s build'
+
+webui2-test:
+	$(WEB2_RUN) sh -c 'npm ci --no-fund --no-audit && npm test'
+
+# Fail if the committed v2 build or its generated types differ from a fresh build.
+webui2-check: webui2
+	@test -z "$$(git status --porcelain -- internal/webui2/dist web2/src/api/schema.d.ts)" || { \
+		git status --short -- internal/webui2/dist web2/src/api/schema.d.ts; \
+		echo ""; \
+		echo "internal/webui2/dist is stale — run 'make webui2' and commit the result."; \
 		exit 1; \
 	}
 

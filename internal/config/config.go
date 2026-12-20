@@ -57,6 +57,11 @@ type Config struct {
 	// process that communicates with the daemon via Unix socket.
 	API APIConfig `toml:"api"`
 
+	// WebUI is the `[webui]` table: which built-in web UI the API server serves.
+	// "v1" (default) is the original app from web/; "v2" is the brutalist
+	// redesign from web2/. Both are embedded; the toggle only picks one.
+	WebUI WebUIConfig `toml:"webui"`
+
 	// Agents is the `[agents]` table: how sub-agent loops are spawned
 	// (adr/agent-processes.md).
 	Agents AgentsConfig `toml:"agents"`
@@ -800,6 +805,21 @@ func (n NotificationsConfig) Validate() error {
 	return nil
 }
 
+// WebUIConfig is the `[webui]` table.
+type WebUIConfig struct {
+	// UI selects the served app: "v1" (default) or "v2".
+	UI string `toml:"ui"`
+}
+
+// NormalizedUI returns the configured UI, defaulting to v1 and rejecting
+// anything else at Validate time.
+func (w WebUIConfig) NormalizedUI() string {
+	if w.UI == "" {
+		return "v1"
+	}
+	return w.UI
+}
+
 // APIConfig holds the HTTP API server configuration for remote access to
 // Nine's functionality (spec/contracts/api.md). The API runs as a separate
 // process that communicates with the daemon via Unix socket, providing feature
@@ -1183,6 +1203,11 @@ func (cfg *Config) Validate() error {
 	}
 	if cfg.Agents.MaxMemoryMB < 0 {
 		return fmt.Errorf("[agents].max_memory_mb must be >= 0, got %d", cfg.Agents.MaxMemoryMB)
+	}
+	switch cfg.WebUI.NormalizedUI() {
+	case "v1", "v2":
+	default:
+		return fmt.Errorf("[webui].ui must be \"v1\" or \"v2\", got %q", cfg.WebUI.UI)
 	}
 	for name, entry := range cfg.Plugin {
 		if _, err := pluginSettingsEnv(name, entry.Settings); err != nil {

@@ -72,6 +72,7 @@ func serveAPIAndExit() {
 		SocketPath: socketPath,
 		Version:    Version,
 		StartTime:  startTime,
+		WebUI:      cfg.WebUI.NormalizedUI(),
 	})
 
 	if err := apiServer.Run(); err != nil {
