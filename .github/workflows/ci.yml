@@ -68,6 +68,13 @@ jobs:
       - name: Web UI unit tests
         run: make webui-test
 
+      # Same drift + unit checks for UI v2 (web2/ → internal/webui2/dist).
+      - name: Web UI v2 drift
+        run: make webui2-check
+
+      - name: Web UI v2 unit tests
+        run: make webui2-test
+
       # tests/evals/runner spins up a real in-process daemon per test and its
       # live suites deadlock intermittently under CI load (the agent worker
       # hangs on a turn whose reply never arrives), so the package is excluded

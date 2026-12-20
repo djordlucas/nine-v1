@@ -24,6 +24,7 @@ import (
 
 	"nine/internal/protocol"
 	"nine/internal/webui"
+	"nine/internal/webui2"
 )
 
 // Server is the main API server that handles HTTP requests and communicates with the daemon.
@@ -52,6 +53,8 @@ type Server struct {
 	// mcpOnce/mcpSrv hold the lazily built MCP export server (handlers_mcp.go).
 	mcpOnce sync.Once
 	mcpSrv  *mcpserver.MCPServer
+	// webUI is the configured UI selection ("v1"/"v2"), normalized at NewServer.
+	webUI string
 }
 
 // rateLimiter implements a simple token bucket rate limiter.
@@ -210,10 +213,16 @@ type Config struct {
 	SocketPath string
 	Version    string
 	StartTime  time.Time
+	// WebUI selects the served web UI: "v1" (default) or "v2" ([webui].ui).
+	WebUI string
 }
 
 // NewServer creates a new API server instance.
 func NewServer(cfg Config) *Server {
+	webUI := cfg.WebUI
+	if webUI == "" {
+		webUI = "v1"
+	}
 	addr := fmt.Sprintf("%s:%d", cfg.APIConfig.GetHost(), cfg.APIConfig.GetPort())
 	server := &http.Server{
 		Addr:           addr,
@@ -237,6 +246,7 @@ func NewServer(cfg Config) *Server {
 		sessions:       newSessionStore(),
 		version:        cfg.Version,
 		startTime:      cfg.StartTime,
+		webUI:          webUI,
 	}
 }
 
@@ -404,7 +414,11 @@ func (s *Server) createHandler() http.Handler {
 	// outside auth and the rate limiter: a page load fetches several files,
 	// and counting them would spend the budget its API calls need. Everything
 	// it does goes through the API paths, which keep the full chain.
-	ui := s.loggingMiddleware(s.recoveryMiddleware(webui.Handler()))
+	uiHandler := webui.Handler()
+	if s.webUI == "v2" {
+		uiHandler = webui2.Handler()
+	}
+	ui := s.loggingMiddleware(s.recoveryMiddleware(uiHandler))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if isAPIPath(r.URL.Path) {
 			handler.ServeHTTP(w, r)
