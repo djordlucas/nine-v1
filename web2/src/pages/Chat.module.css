@@ -235,6 +235,32 @@
   padding-top: 2px;
 }
 
+/* Nine's message sits in a bubble like the operator's: a paper box on a 2px
+   ink rule with a hard shadow. Clicking it opens the turn's details. */
+.replyBubble {
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--border);
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow-wrap: anywhere;
+}
+
+.replyBubble[role='button'] {
+  cursor: pointer;
+}
+
+.replyBubble[role='button']:hover {
+  border-color: var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  transform: translate(-1px, -1px);
+}
+
+.reply[data-open] .replyBubble {
+  border-color: var(--accent);
+  box-shadow: 3px 3px 0 var(--accent);
+}
+
 .replyMeta {
   display: flex;
   align-items: baseline;
@@ -276,8 +302,16 @@
   margin-top: var(--space-2);
   padding: var(--space-3);
   background: var(--surface-2);
-  border: 2px solid var(--border);
+  border: 2px solid var(--accent);
   border-radius: 0;
+  box-shadow: var(--shadow-sm);
+}
+
+/* The turn's tools (copy as Markdown) ride at the top of the details box. */
+.turnTools {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--space-2);
 }
 
 .turnBox :global(.card) {
@@ -509,11 +543,29 @@
 
 /* A sub-agent's line, boxed like a reply and a tool call. */
 .agentLine {
-  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
   padding: var(--space-2) var(--space-3);
-  background: color-mix(in srgb, var(--text) 4%, var(--surface));
   border: 2px solid var(--border);
   border-radius: 0;
+  background: var(--surface-2);
+  box-shadow: var(--shadow-sm);
+  overflow-wrap: anywhere;
+}
+
+.agentTask {
+  flex: 1;
+  min-width: 0;
+}
+
+.noticeBox {
+  padding: var(--space-2) var(--space-3);
+  border: 2px dashed var(--border);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text-2);
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
@@ -846,16 +898,11 @@
     height: 24px;
   }
 
-  /* A phone has no room to spare: the boxes take the full width, and the
-     reply's side tools (copy, inspect) move to a row under the reply. */
+  /* A phone has no room to spare: the boxes take the full width. */
   .reply,
   .toolBox,
   .agentLine {
     max-width: 100%;
-  }
-
-  .reply {
-    flex-wrap: wrap;
   }
 
   .side {

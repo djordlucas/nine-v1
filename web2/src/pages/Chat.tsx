@@ -543,41 +543,6 @@ function Title({ id, title, onRenamed }: { id: string; title: string; onRenamed:
 }
 
 /**
- * A turn's inspector: it opens the turn's record under the reply, boxed like
- * an open tool call, and closes it again. Which turns are open is kept by turn
- * number in the chat, so a reload of the transcript that moves the reply in
- * the list does not close it.
- */
-function InspectButton({
-  turn,
-  open,
-  onToggle,
-  onInspect,
-}: {
-  turn: number;
-  open: boolean;
-  onToggle: () => void;
-  onInspect: (on: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      class={styles.inspect}
-      aria-expanded={open}
-      aria-label={`Inspect turn ${turn}`}
-      title={open ? `Close turn ${turn}` : `Inspect turn ${turn}`}
-      onClick={onToggle}
-      onMouseEnter={() => onInspect(true)}
-      onMouseLeave={() => onInspect(false)}
-      onFocus={() => onInspect(true)}
-      onBlur={() => onInspect(false)}
-    >
-      <Icon name="inspect" size={12} />
-    </button>
-  );
-}
-
-/**
  * Copies a message's text, as Markdown, to the clipboard. It answers the way
  * the UI's other buttons do, by its shade: dark for a moment when the copy
  * went through, red when the browser refused it.
@@ -641,9 +606,30 @@ function ItemView({
           </div>
         </div>
       );
-    case 'reply':
+    case 'reply': {
+      const hasTurn = item.turn !== undefined;
+      const open = hasTurn && opened.has(item.turn!);
+      // A click on the message opens its details; clicks on links and buttons
+      // inside the bubble keep their own behavior.
+      const onBubbleClick = (e: MouseEvent) => {
+        if (!hasTurn || item.streaming) return;
+        if ((e.target as HTMLElement).closest('a,button,input,textarea,summary,select')) return;
+        onToggleTurn(item.turn!);
+      };
+      const onBubbleKey = (e: KeyboardEvent) => {
+        if (!hasTurn || item.streaming) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onToggleTurn(item.turn!);
+        }
+      };
       return (
-        <div class={styles.reply}>
+        <div
+          class={styles.reply}
+          data-open={open || undefined}
+          onMouseEnter={() => onInspect(true)}
+          onMouseLeave={() => onInspect(false)}
+        >
           <span class={styles.avatar} aria-hidden="true">
             9
           </span>
@@ -656,29 +642,31 @@ function ItemView({
                 </time>
               )}
             </div>
-            <Markdown text={item.text} class={styles.md} />
-            {item.streaming && <span class={styles.caret} aria-hidden="true" />}
-            {item.turn !== undefined && opened.has(item.turn) && (
+            <div
+              class={styles.replyBubble}
+              role={hasTurn && !item.streaming ? 'button' : undefined}
+              tabIndex={hasTurn && !item.streaming ? 0 : undefined}
+              aria-expanded={hasTurn ? open : undefined}
+              aria-label={hasTurn ? (open ? 'Hide the turn details' : 'Show the turn details') : undefined}
+              title={hasTurn ? 'Click to open the turn details' : undefined}
+              onClick={onBubbleClick}
+              onKeyDown={onBubbleKey}
+            >
+              <Markdown text={item.text} class={styles.md} />
+              {item.streaming && <span class={styles.caret} aria-hidden="true" />}
+            </div>
+            {open && (
               <div class={styles.turnBox}>
-                <TurnDetail id={id} n={item.turn} />
+                <div class={styles.turnTools}>
+                  <CopyMd text={item.text} what="the reply" />
+                </div>
+                <TurnDetail id={id} n={item.turn!} />
               </div>
             )}
           </div>
-          {!item.streaming && (
-            <div class={styles.side}>
-              <CopyMd text={item.text} what="the reply" />
-              {item.turn !== undefined && (
-                <InspectButton
-                  turn={item.turn}
-                  open={opened.has(item.turn)}
-                  onToggle={() => onToggleTurn(item.turn!)}
-                  onInspect={onInspect}
-                />
-              )}
-            </div>
-          )}
         </div>
       );
+    }
     case 'tool':
       return (
         <details class={styles.toolBox}>
@@ -722,7 +710,8 @@ function ItemView({
     case 'agent':
       return (
         <div class={styles.agentLine}>
-          Sub-agent {item.role ? <strong>{item.role}</strong> : shortId(item.id)}: {item.task ?? ''}{' '}
+          <strong>Sub-agent {item.role ? item.role : shortId(item.id)}</strong>
+          <span class={styles.agentTask}>{item.task ?? ''}</span>
           <span class="muted">{item.status ?? 'running…'}</span>
         </div>
       );
@@ -741,7 +730,7 @@ function ItemView({
         </details>
       );
     case 'notice':
-      return <p class="muted">{item.text}</p>;
+      return <div class={styles.noticeBox}>{item.text}</div>;
     case 'error':
       if (item.cancelled) return <p class="muted">{item.text}</p>;
       return (
