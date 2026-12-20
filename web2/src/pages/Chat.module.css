@@ -714,6 +714,18 @@
   gap: var(--space-1);
 }
 
+/* The bar's buttons are icon-only squares at every size, saving the row for
+   the text field; the labels stay in the aria-label and tooltip. */
+.msgRow .actions button {
+  font-size: 0;
+  gap: 0;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 0;
+}
+
 /* Nine's avatar beside each reply. */
 .avatar {
   flex: none;
@@ -948,16 +960,9 @@
     justify-content: flex-end;
   }
 
-  /* On a phone the bar's buttons are icon-only squares; the labels stay in
-     the aria-label and tooltip. */
   .msgRow .actions button {
-    font-size: 0;
-    gap: 0;
     width: 40px;
     min-height: 40px;
-    padding: 0;
-    justify-content: center;
-    border-radius: 0;
   }
 
 }

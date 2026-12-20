@@ -129,6 +129,7 @@ type Row = {
   protected?: boolean;
   questions?: number;
   caps?: number;
+  notifs?: number;
 };
 
 type Sub = { id: string; role?: string; task?: string; status?: string };
@@ -302,6 +303,16 @@ function Roster({
     for (const r of attention.data?.requests ?? []) if (r.agent_id) m.set(r.agent_id, (m.get(r.agent_id) ?? 0) + 1);
     return m;
   }, [attention.data]);
+  // Unseen notifications, per agent: the inbox's news ride on the roster too.
+  const notifs = useLive(
+    async () => (await get(api.GET('/notifications'), 'the notifications')).data ?? [],
+    ['notification'],
+  );
+  const nByAgent = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const n of notifs.data ?? []) if (n.agent_id && !n.seen) m.set(n.agent_id, (m.get(n.agent_id) ?? 0) + 1);
+    return m;
+  }, [notifs.data]);
 
   const subRow = (s: Sub, parent: string, orphan = false): Row => ({
     type: 'sub-agent',
@@ -350,6 +361,7 @@ function Roster({
         protected: c.protected,
         questions: qByAgent.get(id) || undefined,
         caps: capByAgent.get(id) || undefined,
+        notifs: nByAgent.get(id) || undefined,
         current: !currentIsProcess && c.id === current,
       };
       const children = [...(subs.get(id)?.values() ?? [])].map((s) => subRow(s, id));
@@ -367,7 +379,7 @@ function Roster({
   const textOk = (r: Row) => !f || r.name.toLowerCase().includes(f) || r.meta.toLowerCase().includes(f) || r.id.toLowerCase().includes(f);
   const chipOk = (r: Row) =>
     chip === 'all' ||
-    (chip === 'attention' && (!!r.questions || !!r.caps)) ||
+    (chip === 'attention' && (!!r.questions || !!r.caps || !!r.notifs)) ||
     (chip === 'conversation' && (r.type === 'conversation' || r.type === 'sub-agent')) ||
     (chip === 'process' && r.type === 'process') ||
     (chip === 'goal' && r.type === 'goal');
@@ -433,7 +445,7 @@ function Roster({
 
   const chipCounts = rows.reduce((m, r) => {
     m.set('all', (m.get('all') ?? 0) + 1);
-    if (r.questions || r.caps) m.set('attention', (m.get('attention') ?? 0) + 1);
+    if (r.questions || r.caps || r.notifs) m.set('attention', (m.get('attention') ?? 0) + 1);
     if (r.type === 'conversation' || r.type === 'sub-agent') m.set('conversation', (m.get('conversation') ?? 0) + 1);
     if (r.type === 'process') m.set('process', (m.get('process') ?? 0) + 1);
     if (r.type === 'goal') m.set('goal', (m.get('goal') ?? 0) + 1);
@@ -503,16 +515,21 @@ function Roster({
                   >
                     <span class={styles.nameLine}>
                       <span class={styles.name}>{r.name}</span>
-                      {(!!r.questions || !!r.caps) && (
+                      {(!!r.questions || !!r.caps || !!r.notifs) && (
                         <span class={styles.attention}>
                           {!!r.questions && (
-                            <span class={`${detail.badge} ${detail.failing}`} title="Questions waiting for an answer">
-                              ?{r.questions}
+                            <span class={styles.att} data-kind="question" title={`${r.questions} question${r.questions === 1 ? '' : 's'} waiting in this conversation`}>
+                              <Icon name="help" size={13} /> {r.questions}
                             </span>
                           )}
                           {!!r.caps && (
-                            <span class={`${detail.badge} ${detail.failing}`} title="Capability requests waiting">
-                              cap {r.caps}
+                            <span class={styles.att} data-kind="cap" title={`${r.caps} capability request${r.caps === 1 ? '' : 's'} waiting in this conversation`}>
+                              <Icon name="shield" size={13} /> {r.caps}
+                            </span>
+                          )}
+                          {!!r.notifs && (
+                            <span class={styles.att} data-kind="notif" title={`${r.notifs} unread notification${r.notifs === 1 ? '' : 's'} for this conversation`}>
+                              <Icon name="bell" size={13} /> {r.notifs}
                             </span>
                           )}
                         </span>

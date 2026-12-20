@@ -2,7 +2,7 @@
    in its place. Every section with a list shares it (Split.tsx). */
 .split {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-columns: 340px minmax(0, 1fr);
   gap: var(--space-4);
   align-items: start;
 }
@@ -81,7 +81,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: baseline;
   gap: 2px var(--space-2);
-  padding: 9px var(--space-3);
+  padding: 11px var(--space-3);
   border-radius: 0;
   color: inherit;
   font-size: var(--text-sm);

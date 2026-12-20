@@ -37,6 +37,33 @@
   gap: 4px;
 }
 
+/* What waits in the conversation, as a colored icon with its count: amber for
+   questions, red for capability requests, accent for unread notifications. */
+.att {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  border: 2px solid currentColor;
+  border-radius: 0;
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.att[data-kind='question'] {
+  color: var(--warn);
+}
+
+.att[data-kind='cap'] {
+  color: var(--danger);
+}
+
+.att[data-kind='notif'] {
+  color: var(--accent);
+}
+
 /* The last activity at the far right, tabular so ages align. */
 .age {
   flex: none;
