@@ -93,15 +93,20 @@
 }
 
 .row[aria-current='page'] {
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
-  color: var(--text);
-  box-shadow: inset 4px 0 0 var(--accent);
+  background: var(--ink);
+  color: var(--ink-text);
 }
 
-/* On the tinted selected row the secondary line stays muted. */
+.row[aria-current='page'] .name,
+.row[aria-current='page'] :global(.badge) {
+  color: var(--accent);
+}
+
+/* On the ink selected row the secondary line stays readable but quieter. */
 .row[aria-current='page'] .meta,
 .row[aria-current='page'] :global(.muted) {
-  color: var(--text-2);
+  color: var(--ink-text);
+  opacity: 0.7;
 }
 
 .name {

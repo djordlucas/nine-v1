@@ -15,6 +15,7 @@ import { Loading } from '../components/Loading';
 import { ErrorBox } from '../components/ErrorBox';
 import { Blank } from '../components/Blank';
 import { Chat } from './Chat';
+import { FilterBar } from '../components/FilterBar';
 import { ListHead, Split } from '../components/Split';
 import { Icon } from '../components/Icon';
 import split from '../components/Split.module.css';
@@ -541,19 +542,22 @@ function Roster({
   return (
     <nav class={split.list} aria-label="Agents">
       <ListHead>
-        <input class="input" type="search" aria-label="Filter agents" placeholder="Filter agents" value={filter} onInput={(e) => setFilter(e.currentTarget.value)} />
-        <button type="button" class="button buttonCompact" onClick={() => { setAgentPick(null); setPicking(true); }} disabled={busy}>
-          Run agent
-        </button>
+        <FilterBar
+          search={filter}
+          onSearch={setFilter}
+          searchLabel="Filter agents"
+          searchPlaceholder="Filter by name, id, task…"
+          options={chips.map(([v, label]) => ({ value: v, label, count: chipCounts.get(v) ?? 0 }))}
+          value={chip}
+          onChange={setChip}
+          optionsLabel="Filter by type"
+          actions={
+            <button type="button" class="button buttonCompact" onClick={() => { setAgentPick(null); setPicking(true); }} disabled={busy}>
+              Run agent
+            </button>
+          }
+        />
       </ListHead>
-      <div class={styles.chips} role="group" aria-label="Filter by type">
-        {chips.map(([v, label]) => (
-          <button key={v} type="button" class={styles.chip} aria-pressed={chip === v} onClick={() => setChip(v)}>
-            {label}
-            <span class={styles.chipCount}>{chipCounts.get(v) ?? 0}</span>
-          </button>
-        ))}
-      </div>
       {error && <ErrorBox message={error} />}
       {loadError && <ErrorBox message={loadError} onRetry={() => setRetries((n) => n + 1)} />}
       {procs.error && <ErrorBox message={procs.error} onRetry={() => setRetries((n) => n + 1)} />}
@@ -581,7 +585,6 @@ function Roster({
                     aria-current={r.current ? 'page' : undefined}
                   >
                     <span class={styles.nameLine}>
-                      <span class={styles.dot} data-state={r.state ?? r.status ?? ''} title={r.state ?? r.status} aria-hidden="true" />
                       <span class={styles.name}>{r.name}</span>
                       {(!!r.questions || !!r.caps) && (
                         <span class={styles.attention}>

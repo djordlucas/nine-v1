@@ -145,6 +145,11 @@
 
 .facts dt {
   color: var(--text-2);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding-top: 2px;
 }
 
 .facts dd {
@@ -212,5 +217,22 @@
 @media (max-width: 767px) {
   .back {
     display: inline-flex;
+  }
+}
+
+/* On a phone the two columns squeeze long values into a word per line: the
+   label moves above the value, one fact per block. */
+@media (max-width: 767px) {
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .facts dt {
+    padding-top: var(--space-2);
+  }
+
+  .facts dd {
+    margin-bottom: var(--space-1);
   }
 }

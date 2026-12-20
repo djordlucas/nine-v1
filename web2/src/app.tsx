@@ -131,6 +131,7 @@ export function App() {
           <Route path="/data/*" component={Data} />
           <Route path="/data" component={Data} />
           <Route path="/journal" component={Journal} />
+          <Route path="/builder/goals" component={Builder} />
           <Route path="/builder/agents/:id" component={Builder} />
           <Route path="/builder/agents" component={Builder} />
           <Route path="/builder/roles/:name" component={Builder} />
