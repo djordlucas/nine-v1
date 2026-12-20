@@ -22,3 +22,7 @@ memory.db-wal
 # temp stuff
 /tmp/internal/wasmassets/assets/
 /internal/wasmassets/assets/*
+
+# web2 local install
+web2/node_modules/
+web2/.vitest-cache/
