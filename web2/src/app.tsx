@@ -7,7 +7,6 @@ import { Shell } from './components/Shell';
 import { Builder } from './pages/Builder';
 import { Data } from './pages/Data';
 import { Agents } from './pages/Agents';
-import { Inbox } from './pages/Inbox';
 import { Journal } from './pages/Journal';
 import { Login } from './pages/Login';
 import { NotFound } from './pages/NotFound';
@@ -126,7 +125,6 @@ export function App() {
           <Route path="/tools/skills" component={ToolsRedirect} />
           <Route path="/tools/:name" component={ToolsRedirect} />
           <Route path="/tools" component={ToolsRedirect} />
-          <Route path="/inbox" component={Inbox} />
           <Route path="/data/database/:table" component={Data} />
           <Route path="/data/*" component={Data} />
           <Route path="/data" component={Data} />
