@@ -77,8 +77,8 @@ github.com/dlclark/regexp2/v2/syntax
 # github.com/dustin/go-humanize v1.1.0
 ## explicit; go 1.21
 github.com/dustin/go-humanize
-# github.com/getkin/kin-openapi v0.153.0
-## explicit; go 1.25
+# github.com/getkin/kin-openapi v0.154.0
+## explicit; go 1.26
 github.com/getkin/kin-openapi/internal/nodeindex
 github.com/getkin/kin-openapi/openapi3
 github.com/getkin/kin-openapi/openapi3filter
