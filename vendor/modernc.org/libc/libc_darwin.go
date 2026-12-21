@@ -1731,7 +1731,21 @@ func Xabort(t *TLS) {
 	(*signal.Sigaction)(unsafe.Pointer(p)).F__sigaction_u.F__sa_handler = signal.SIG_DFL
 	Xsigaction(t, signal.SIGABRT, p, 0)
 	Xfree(t, p)
+	// The process must die by SIGABRT with nothing on stderr: SQLite's
+	// writecrash.test wants Tcl's exec to report "child killed: ...".
+	// Xsigaction records SIG_DFL for os/signal only, the Go runtime's handler
+	// stays installed in the kernel, catches the signal, prints a goroutine
+	// dump and only then dies. So reset SIGABRT in the kernel, unblock it in
+	// this thread and send it. kill(2) is process-directed: should the kernel
+	// deliver it to another thread, the process dies a moment later, and the
+	// sleep keeps this thread from running into the panic before that.
+	runtime.LockOSThread()
+	var sa signal.X__sigaction // SIG_DFL
+	unix.Syscall(unix.SYS_SIGACTION, signal.SIGABRT, uintptr(unsafe.Pointer(&sa)), 0)
+	set := signal.Sigset_t(1 << (signal.SIGABRT - 1))
+	unix.Syscall(unix.SYS_SIGPROCMASK, signal.SIG_UNBLOCK, uintptr(unsafe.Pointer(&set)), 0)
 	unix.Kill(unix.Getpid(), unix.Signal(signal.SIGABRT))
+	gotime.Sleep(gotime.Second)
 	panic(todo("unrechable"))
 }
 
@@ -1841,11 +1855,13 @@ func fseeko(t *TLS, stream uintptr, offset types.Off_t, whence int32) int32 {
 	if r := f.s().F_r; whence == stdio.SEEK_CUR && r > 0 {
 		offset -= types.Off_t(r)
 	}
+	// A failed seek, such as ESPIPE on a pipe, sets errno and leaves the error
+	// indicator alone, as in macOS's libc and musl. SQLite's readfile seeks a
+	// FIFO to its end, rewinds it, reads it and then checks ferror.
 	if n := Xlseek(t, int32(file(stream).fd()), offset, whence); n < 0 {
 		if dmesgs {
 			dmesg("%v: fd %v, off %#x, whence %v: %v", origin(1), file(stream).fd(), offset, whenceStr(whence), n)
 		}
-		file(stream).setErr()
 		return -1
 	}
 
@@ -1863,8 +1879,7 @@ func ftello(t *TLS, stream uintptr) types.Off_t {
 	defer file(stream).mu().Unlock()
 
 	n := Xlseek(t, file(stream).fd(), 0, stdio.SEEK_CUR)
-	if n < 0 {
-		file(stream).setErr()
+	if n < 0 { // Like fseeko, without setting the error indicator.
 		return -1
 	}
 
