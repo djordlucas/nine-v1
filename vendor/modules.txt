@@ -247,7 +247,7 @@ golang.org/x/text/unicode/norm
 # gopkg.in/yaml.v3 v3.0.1
 ## explicit
 gopkg.in/yaml.v3
-# modernc.org/libc v1.83.1
+# modernc.org/libc v1.83.3
 ## explicit; go 1.26.0
 modernc.org/libc
 modernc.org/libc/errno
@@ -279,7 +279,7 @@ modernc.org/libc/wctype
 # modernc.org/mathutil v1.7.1
 ## explicit; go 1.21
 modernc.org/mathutil
-# modernc.org/memory v1.13.1
+# modernc.org/memory v1.13.2
 ## explicit; go 1.23.0
 modernc.org/memory
 # modernc.org/sqlite v1.64.0

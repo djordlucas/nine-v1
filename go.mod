@@ -12,7 +12,7 @@ require (
 	github.com/oapi-codegen/runtime v1.10.0
 	golang.org/x/term v0.48.0
 	gopkg.in/yaml.v3 v3.0.1
-	modernc.org/libc v1.83.1
+	modernc.org/libc v1.83.3
 	modernc.org/sqlite v1.64.0
 )
 
@@ -63,5 +63,5 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
-	modernc.org/memory v1.13.1 // indirect
+	modernc.org/memory v1.13.2 // indirect
 )
